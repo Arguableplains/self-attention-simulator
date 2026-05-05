@@ -1,0 +1,2512 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Self-Attention Simulator</title>
+  <style>
+    :root {
+      --bg: #f0f4f8;
+      --panel: #ffffff;
+      --text: #1e293b;
+      --muted: #64748b;
+      --primary: #2563eb;
+      --primary-light: #dbeafe;
+      --q-color: #3b82f6;
+      --k-color: #10b981;
+      --v-color: #f59e0b;
+      --border: #e2e8f0;
+      --radius: 12px;
+      --shadow: 0 4px 6px -1px rgba(0,0,0,0.1), 0 2px 4px -2px rgba(0,0,0,0.1);
+      --card-bg: #f8fafc;
+      --badge-bg: #e2e8f0;
+      --input-bg: #ffffff;
+      --anim-bg: #ffffff;
+      --anim-border: var(--border);
+      --vc-text: rgba(0,0,0,0.65);
+      --mc-text: rgba(0,0,0,0.6);
+      --tooltip-bg: rgba(15, 23, 42, 0.95);
+      --tooltip-text: #ffffff;
+      --pulse-bg: #dcfce7;
+      --pulse-text: #166534;
+    }
+
+    html[data-theme="dark"] {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --primary: #60a5fa;
+      --primary-light: #1e3a8a;
+      --border: #334155;
+      --shadow: 0 4px 6px -1px rgba(0,0,0,0.4), 0 2px 4px -2px rgba(0,0,0,0.4);
+      --card-bg: #0f172a;
+      --badge-bg: #334155;
+      --input-bg: #1e293b;
+      --anim-bg: #0f172a;
+      --anim-border: #475569;
+      --vc-text: rgba(255,255,255,0.85);
+      --mc-text: rgba(255,255,255,0.75);
+      --tooltip-bg: rgba(2, 6, 23, 0.96);
+      --tooltip-text: #f8fafc;
+      --pulse-bg: #14532d;
+      --pulse-text: #86efac;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+
+    .app {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 24px;
+    }
+
+    header {
+      margin-bottom: 24px;
+    }
+    .header-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    header h1 { margin: 0 0 6px; font-size: 28px; }
+    header p { margin: 0; color: var(--muted); }
+
+    /* Stepper */
+    .stepper {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 20px;
+    }
+    .step {
+      flex: 1;
+      text-align: center;
+      padding: 10px 6px;
+      background: var(--panel);
+      border-radius: var(--radius);
+      border: 2px solid var(--border);
+      font-weight: 600;
+      font-size: 13px;
+      color: var(--muted);
+      transition: all .2s ease;
+    }
+    .step.active {
+      border-color: var(--primary);
+      color: var(--primary);
+      background: var(--primary-light);
+    }
+
+    /* Phases */
+    .phase {
+      display: none;
+      background: var(--panel);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 22px;
+      margin-bottom: 16px;
+      animation: fadeIn .3s ease;
+    }
+    .phase.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px);} to { opacity: 1; transform: translateY(0);} }
+
+    .phase h2 { margin: 0 0 8px; font-size: 20px; }
+    .phase > .explain { margin: 0 0 16px; color: var(--muted); }
+
+    /* Navigation */
+    .nav-buttons {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .btn {
+      border: none;
+      padding: 10px 18px;
+      border-radius: 8px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: filter .15s ease, transform .05s ease;
+    }
+    .btn:hover { filter: brightness(0.95); }
+    .btn:active { transform: translateY(1px); }
+    .btn-primary { background: var(--primary); color: white; }
+    .btn-secondary { background: var(--badge-bg); color: var(--text); }
+    .btn:disabled { opacity: .5; cursor: not-allowed; }
+
+    /* Input */
+    .input-row {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+    .input-row input {
+      flex: 1;
+      padding: 10px 12px;
+      border: 2px solid var(--border);
+      border-radius: 8px;
+      font-size: 16px;
+      background: var(--input-bg);
+      color: var(--text);
+    }
+
+    /* Words / Vectors */
+    .words-row {
+      display: flex;
+      justify-content: center;
+      gap: 18px;
+      flex-wrap: wrap;
+    }
+    .word-card {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      background: var(--card-bg);
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+    .word-title {
+      font-weight: 700;
+      font-size: 16px;
+      padding: 4px 10px;
+      background: var(--badge-bg);
+      border-radius: 6px;
+      color: var(--text);
+    }
+    .vector {
+      display: flex;
+      gap: 4px;
+    }
+    .vc {
+      width: 32px; height: 32px;
+      border-radius: 6px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 11px; font-weight: 700;
+      color: var(--vc-text);
+      cursor: help;
+      border: 1px solid rgba(128,128,128,0.15);
+      transition: transform .15s ease;
+    }
+    .vc:hover { transform: scale(1.15); z-index: 2; }
+
+    /* Matrix */
+    .matrix {
+      display: inline-grid;
+      gap: 3px;
+      margin: 6px 0;
+    }
+    .mc {
+      width: 28px; height: 28px;
+      border-radius: 5px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 9px; font-weight: 700;
+      color: var(--mc-text);
+      cursor: help;
+      border: 1px solid rgba(128,128,128,0.12);
+    }
+
+    /* Lanes */
+    .lanes { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; }
+    .lane {
+      background: var(--card-bg);
+      border-radius: 10px;
+      padding: 12px;
+      border-left: 5px solid var(--q-color);
+    }
+    .lane.k-lane { border-left-color: var(--k-color); }
+    .lane.v-lane { border-left-color: var(--v-color); }
+    .lane-header {
+      font-weight: 700;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .lane-badge {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 20px;
+      background: var(--badge-bg);
+      color: var(--text);
+    }
+
+    /* Projection area */
+    .proj-area {
+      display: flex;
+      justify-content: center;
+      gap: 28px;
+      flex-wrap: wrap;
+      margin: 16px 0;
+    }
+    .proj-box {
+      text-align: center;
+      background: var(--card-bg);
+      padding: 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+    .proj-box h4 { margin: 0 0 6px; font-size: 14px; color: var(--text); }
+
+    /* Heatmap */
+    .heatmap-wrap { overflow-x: auto; }
+    .heatmap {
+      display: inline-grid;
+      gap: 6px;
+      align-items: center;
+    }
+    .hcell {
+      width: 64px; height: 64px;
+      border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 800; font-size: 14px;
+      cursor: help;
+      transition: all .35s ease;
+      border: 1px solid rgba(128,128,128,0.12);
+    }
+    .hcell:hover { transform: scale(1.08); box-shadow: 0 6px 18px rgba(0,0,0,0.25); }
+    .hlabel {
+      font-weight: 700;
+      font-size: 13px;
+      color: var(--muted);
+      padding: 0 6px;
+      text-align: center;
+    }
+    .row-sum {
+      height: 64px;
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 800;
+      padding: 0 14px;
+      border-radius: 8px;
+      background: var(--badge-bg);
+      color: var(--text);
+      transition: all .35s ease;
+    }
+    .row-sum.ok {
+      background: var(--pulse-bg);
+      color: var(--pulse-text);
+    }
+    .row-sum.pulse {
+      animation: pulseBadge .6s ease;
+    }
+    @keyframes pulseBadge {
+      0% { transform: scale(1); }
+      50% { transform: scale(1.1); }
+      100% { transform: scale(1); }
+    }
+
+    /* Toggles */
+    .toggles { display: flex; gap: 16px; margin-bottom: 14px; flex-wrap: wrap; }
+    .toggle {
+      display: flex; align-items: center; gap: 8px;
+      background: var(--card-bg);
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      cursor: pointer;
+      user-select: none;
+    }
+    .toggle input { cursor: pointer; }
+    .toggle strong { font-size: 14px; color: var(--text); }
+    .toggle small { color: var(--muted); font-size: 12px; }
+
+    /* Phase 4 Layout */
+    .p4-grid {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      gap: 16px;
+      align-items: start;
+      margin-top: 10px;
+    }
+    .p4-box {
+      background: var(--card-bg);
+      border-radius: 10px;
+      padding: 12px;
+      border: 1px solid var(--border);
+    }
+    .p4-box h4 { margin: 0 0 8px; font-size: 14px; color: var(--text); }
+    .p4-mid { display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 800; color: var(--muted); }
+    .mini-word { font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 4px; text-align: center; }
+
+    .comparison {
+      display: flex;
+      justify-content: center;
+      gap: 24px;
+      margin-top: 14px;
+      flex-wrap: wrap;
+    }
+    .comp-box {
+      text-align: center;
+      background: var(--card-bg);
+      padding: 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+    .comp-box h5 { margin: 0 0 6px; color: var(--text); }
+
+    .anim-area {
+      margin-top: 14px;
+      min-height: 90px;
+      background: var(--anim-bg);
+      border: 2px dashed var(--anim-border);
+      border-radius: 10px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    .anim-step { font-weight: 700; color: var(--primary); }
+    .acc-vector { display: flex; gap: 4px; margin-top: 4px; }
+
+    /* Tooltip */
+    #tooltip {
+      position: fixed;
+      pointer-events: none;
+      z-index: 9999;
+      background: var(--tooltip-bg);
+      color: var(--tooltip-text);
+      padding: 12px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      max-width: 320px;
+      line-height: 1.5;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.35);
+      display: none;
+      backdrop-filter: blur(4px);
+    }
+    #tooltip .tt-title { font-weight: 700; font-size: 14px; margin-bottom: 4px; color: #93c5fd; }
+    #tooltip .tt-math { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; background: rgba(255,255,255,0.1); padding: 6px 8px; border-radius: 6px; margin: 6px 0; font-size: 12px; }
+
+    select {
+      background: var(--input-bg);
+      color: var(--text);
+      border: 2px solid var(--border);
+    }
+
+    /* Python Modal */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(0, 0, 0, 0.85);
+      z-index: 10000;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+      backdrop-filter: blur(4px);
+    }
+    .modal-overlay.active { display: flex; }
+
+    .modal-container {
+      background: var(--panel);
+      border-radius: 12px;
+      width: 100%;
+      max-width: 800px;
+      max-height: 90vh;
+      overflow: hidden;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+      background: var(--card-bg);
+    }
+    .modal-header h3 { margin: 0; font-size: 18px; color: var(--text); }
+    .modal-close {
+      font-size: 28px;
+      cursor: pointer;
+      color: var(--muted);
+      line-height: 1;
+      padding: 4px 8px;
+      border-radius: 6px;
+      transition: background .2s;
+    }
+    .modal-close:hover { background: var(--badge-bg); color: var(--text); }
+
+    .modal-body { padding: 20px; overflow-y: auto; }
+
+    .python-code {
+      background: #1e1e2e;
+      color: #cdd6f4;
+      padding: 16px;
+      border-radius: 8px;
+      font-family: 'Fira Code', 'Consolas', monospace;
+      font-size: 14px;
+      line-height: 1.6;
+      overflow-x: auto;
+      margin: 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .python-code .kw { color: #cba6f7; }
+    .python-code .fn { color: #89b4fa; }
+    .python-code .str { color: #a6e3a1; }
+    .python-code .num { color: #fab387; }
+    .python-code .cmt { color: #6c7086; }
+    .python-code .obj { color: #f9e2af; }
+    .python-code .op { color: #94e2d5; }
+
+    .tutorial-content {
+      padding: 20px;
+    }
+
+    .tutorial-section {
+      margin-bottom: 24px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    .tutorial-section:last-child { border-bottom: none; }
+
+    .tutorial-section h3 {
+      color: var(--primary);
+      margin: 0 0 12px;
+      font-size: 18px;
+    }
+
+    .tutorial-section p, .tutorial-section li {
+      color: var(--text);
+      line-height: 1.6;
+      font-size: 14px;
+    }
+
+    .tutorial-section ul {
+      margin: 8px 0;
+      padding-left: 20px;
+    }
+
+    .tutorial-section li {
+      margin-bottom: 6px;
+    }
+
+    .tutorial-features {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+
+    .tutorial-feature-item {
+      background: var(--card-bg);
+      padding: 10px;
+      border-radius: 8px;
+      font-size: 13px;
+    }
+
+    .btn-python {
+      background: #8b5cf6;
+      color: white;
+      border: none;
+      padding: 10px 18px;
+      border-radius: 8px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all .15s ease;
+    }
+    .btn-python:hover { background: #7c3aed; filter: brightness(1.1); }
+    .btn-python:active { transform: translateY(1px); }
+
+    .btn-tutorial {
+      background: #6366f1;
+      color: white;
+    }
+    .btn-tutorial:hover { background: #4f46e5; filter: brightness(1.1); }
+    .btn-tutorial:active { transform: translateY(1px); }
+
+    .btn-lang {
+      background: #0d9488;
+      color: white;
+      font-weight: bold;
+      min-width: 50px;
+    }
+    .btn-lang:hover { background: #0f766e; filter: brightness(1.1); }
+    .btn-lang:active { transform: translateY(1px); }
+
+    .code-tip {
+      background: var(--primary-light);
+      border-left: 4px solid var(--primary);
+      padding: 12px 16px;
+      margin-bottom: 16px;
+      border-radius: 0 8px 8px 0;
+      font-size: 14px;
+      color: var(--text);
+    }
+    .code-tip strong { color: var(--primary); }
+
+    .formula-bar {
+      background: var(--panel);
+      padding: 12px 16px;
+      border-radius: var(--radius);
+      margin-bottom: 20px;
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .formula-label { font-weight: 600; color: var(--muted); font-size: 13px; }
+    .formula {
+      font-family: 'Fira Code', 'Consolas', monospace;
+      font-size: 14px;
+      color: var(--primary);
+      background: var(--primary-light);
+      padding: 4px 10px;
+      border-radius: 6px;
+    }
+    .formula sub { font-size: 10px; }
+
+    .compare-banner {
+      background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%);
+      border: 2px solid #f59e0b;
+      border-radius: var(--radius);
+      padding: 12px 16px;
+      margin-bottom: 16px;
+      display: none;
+      align-items: center;
+      gap: 12px;
+    }
+    .compare-banner.active { display: flex; }
+    .compare-banner.dark {
+      background: linear-gradient(135deg, #451a03 0%, #78350f 100%);
+      border-color: #d97706;
+    }
+    .compare-info { flex: 1; }
+    .compare-info strong { color: #92400e; }
+    .compare-info.dark strong { color: #fbbf24; }
+    .compare-info small { color: #b45309; }
+    .compare-info.dark small { color: #fcd34d; }
+    .compare-btn {
+      background: #f59e0b;
+      color: white;
+      border: none;
+      padding: 8px 14px;
+      border-radius: 6px;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    .compare-btn:hover { background: #d97706; }
+
+    .compare-section {
+      margin-top: 16px;
+      padding: 16px;
+      background: var(--card-bg);
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      display: none;
+    }
+    .compare-section.active { display: block; }
+    .compare-section-title {
+      font-size: 14px;
+      font-weight: 700;
+      margin-bottom: 12px;
+      text-align: center;
+    }
+    .compare-section-title span { color: var(--primary); }
+
+    .head-selector {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+    }
+    .head-tab {
+      padding: 8px 16px;
+      border-radius: 8px;
+      border: 2px solid var(--border);
+      background: var(--card-bg);
+      font-weight: 600;
+      cursor: pointer;
+      transition: all .2s;
+      font-size: 13px;
+    }
+    .head-tab:hover { border-color: var(--primary); }
+    .head-tab.active {
+      background: var(--primary);
+      color: white;
+      border-color: var(--primary);
+    }
+
+    .diff-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      background: var(--card-bg);
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      font-size: 13px;
+    }
+    .diff-toggle input { cursor: pointer; }
+
+    .head-diff-view {
+      margin-top: 16px;
+      padding: 16px;
+      background: var(--card-bg);
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .head-diff-title {
+      font-size: 14px;
+      font-weight: 700;
+      margin-bottom: 12px;
+      color: var(--text);
+    }
+    .diff-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      text-align: center;
+    }
+    .diff-box h5 { margin: 0 0 8px; font-size: 12px; color: var(--muted); }
+    .diff-box .diff-val {
+      font-family: monospace;
+      font-size: 11px;
+      padding: 4px 8px;
+      background: var(--badge-bg);
+      border-radius: 4px;
+    }
+    .diff-bar {
+      height: 8px;
+      background: var(--border);
+      border-radius: 4px;
+      margin-top: 6px;
+      overflow: hidden;
+    }
+    .diff-bar-fill {
+      height: 100%;
+      transition: width .3s ease;
+    }
+
+    @media (max-width: 720px) {
+      .p4-grid { grid-template-columns: 1fr; }
+      .p4-mid { transform: rotate(90deg); margin: 4px 0; }
+      .words-row { gap: 10px; }
+      .header-row { flex-direction: column; align-items: flex-start; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="header-row">
+        <div>
+          <h1 data-i18n="Self-Attention Simulator">Self-Attention Simulator</h1>
+          <p data-i18n="An interactive walkthrough of the core idea from Attention Is All You Need.">An interactive walkthrough of the core idea from <em>Attention Is All You Need</em>.</p>
+        </div>
+        <button class="btn btn-secondary" id="themeToggle">Dark Mode</button>
+        <button class="btn btn-lang" id="langToggle">EN</button>
+        <button class="btn btn-tutorial" id="tutorialBtn">Tutorial</button>
+      </div>
+    </header>
+
+    <div class="formula-bar">
+      <span class="formula-label" data-i18n="Attention Formula:">Attention Formula:</span>
+      <span class="formula">Attention(Q,K,V) = softmax(QK<sup>T</sup>/√d<sub>k</sub>)V</span>
+    </div>
+
+    <div class="stepper">
+      <div class="step active" data-step="0">Setup</div>
+      <div class="step" data-step="1">1. Q, K, V</div>
+      <div class="step" data-step="2">2. Dot Product</div>
+      <div class="step" data-step="3">3. Softmax</div>
+      <div class="step" data-step="4">4. Output</div>
+    </div>
+
+    <main>
+      <!-- Phase 0: Setup -->
+<section id="phase-0" class="phase active">
+        <h2 data-i18n="Setup: Input & Embeddings">Setup: Input &amp; Embeddings</h2>
+        <p class="explain" data-i18n="Type a short sentence (max 4 words). We'll turn each word into a tiny list of numbers. For this demo, words are simply split by spaces.">Type a short sentence (max 4 words). We'll turn each word into a tiny list of numbers. <em>For this demo, words are simply split by spaces.</em></p>
+        <div class="input-row">
+          <input type="text" id="sentenceInput" data-i18n-placeholder="The bank river flows" value="O banco rio flui" maxlength="35" />
+          <button class="btn btn-primary" id="setSentenceBtn" data-i18n="Enter">Enter</button>
+        </div>
+        <div id="setup-words" class="words-row"></div>
+      </section>
+
+      <!-- Phase 1: Q, K, V -->
+      <section id="phase-1" class="phase">
+        <h2 data-i18n="Phase 1: Queries, Keys & Values">Phase 1: Queries, Keys &amp; Values</h2>
+        <p class="explain" data-i18n="The embedding is projected into three different subspaces using learned weight matrices. Click the buttons to simulate different learned weights.">The embedding is projected into three different subspaces using learned weight matrices. Click the buttons to simulate different learned weights.</p>
+        <div class="head-selector" id="headSelector1">
+          <button class="head-tab active" data-head="0" data-i18n="Head 1">Head 1</button>
+          <button class="head-tab" data-head="1" data-i18n="Head 2">Head 2</button>
+          <button class="head-tab" data-head="2" data-i18n="Combined">Combined</button>
+        </div>
+        <div id="p1-embeddings" class="words-row" style="margin-bottom:10px"></div>
+
+        <div class="proj-area" id="p1-matrices"></div>
+
+        <div class="lanes" id="p1-lanes"></div>
+      </section>
+
+      <!-- Phase 2: Dot Product -->
+      <section id="phase-2" class="phase">
+        <h2 data-i18n="Phase 2: Dot Product Compatibility">Phase 2: Compatibility Scores</h2>
+        <p class="explain" data-i18n="We compute dot products between every Query and Key pair. This measures 'compatibility' - how much should word i pay attention to word j?">We measure how much each word (as a <strong>Query</strong>) matches every other word (as a <strong>Key</strong>). Hover any cell to see the exact math.</p>
+        <div style="display:flex; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
+          <div class="head-selector" id="headSelector2" style="margin-bottom:0;">
+            <button class="head-tab active" data-head="0" data-i18n="Head 1">Head 1</button>
+            <button class="head-tab" data-head="1" data-i18n="Head 2">Head 2</button>
+            <button class="head-tab" data-head="2" data-i18n="Combined">Combined</button>
+          </div>
+          <label class="diff-toggle">
+            <input type="checkbox" id="diffToggle2" />
+            <span>Show differences</span>
+          </label>
+        </div>
+        <div class="heatmap-wrap">
+          <div id="p2-heatmap" class="heatmap"></div>
+        </div>
+      </section>
+
+      <!-- Phase 3: Scale & Softmax -->
+      <section id="phase-3" class="phase">
+        <h2 data-i18n="Phase 3: Scaling & Softmax">Phase 3: Scaling &amp; Softmax</h2>
+        <p class="explain" data-i18n="Raw dot products are scaled by √d to prevent extreme values. Then softmax converts each row into a probability distribution.">Raw dot products are too large and unstable. We scale them and apply softmax to turn scores into clean percentages that sum to 1.0.</p>
+        <div style="display:flex; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
+          <div class="head-selector" id="headSelector3" style="margin-bottom:0;">
+            <button class="head-tab active" data-head="0" data-i18n="Head 1">Head 1</button>
+            <button class="head-tab" data-head="1" data-i18n="Head 2">Head 2</button>
+            <button class="head-tab" data-head="2" data-i18n="Combined">Combined</button>
+          </div>
+          <label class="diff-toggle">
+            <input type="checkbox" id="diffToggle3" />
+            <span data-i18n="Show differences">Show differences</span>
+          </label>
+        </div>
+        <div class="toggles">
+          <label class="toggle" title="Divides scores by sqrt(d_k) so the softmax doesn't become too extreme.">
+            <input type="checkbox" id="scaleToggle" />
+            <div><strong>Apply Scaling</strong><br/><small>Divide by √3</small></div>
+          </label>
+          <label class="toggle" title="Turns scores into a probability distribution (0–1) where every row sums to exactly 1.0.">
+            <input type="checkbox" id="softmaxToggle" />
+            <div><strong>Apply Softmax</strong><br/><small>Convert to %</small></div>
+          </label>
+        </div>
+        <div class="heatmap-wrap">
+          <div id="p3-heatmap" class="heatmap"></div>
+        </div>
+        <div class="head-diff-view" id="diffView3" style="display:none;">
+          <div class="head-diff-title">Head Differences: How attention differs between heads</div>
+          <div class="diff-grid" id="diffGrid3"></div>
+        </div>
+      </section>
+
+      <!-- Phase 4: Output -->
+      <section id="phase-4" class="phase">
+        <h2 data-i18n="Phase 4: Contextual Output">Phase 4: The Weighted Sum</h2>
+        <p class="explain" data-i18n="Each word's output is a weighted sum of all Value vectors. This creates contextualized representations.">Finally, we mix the <strong>Value</strong> vectors using the attention percentages to create a new, context-aware meaning for each word.</p>
+        <div style="display:flex; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
+          <div class="head-selector" id="headSelector4" style="margin-bottom:0;">
+            <button class="head-tab active" data-head="0" data-i18n="Head 1">Head 1</button>
+            <button class="head-tab" data-head="1" data-i18n="Head 2">Head 2</button>
+            <button class="head-tab" data-head="2" data-i18n="Combined">Combined</button>
+          </div>
+          <label class="diff-toggle">
+            <input type="checkbox" id="diffToggle4" />
+            <span data-i18n="Show differences">Show differences</span>
+          </label>
+        </div>
+        <div style="display:flex; align-items:center; gap:10px; margin-bottom:12px; flex-wrap:wrap;">
+          <label><strong data-i18n="Focus word:">Focus word:</strong>
+            <select id="focusWordSelect" style="padding:6px 8px; border-radius:6px; border:2px solid var(--border); font-weight:700;"></select>
+          </label>
+          <button class="btn btn-primary" id="animateBtn" data-i18n="Animate">Animate Calculation</button>
+          <button class="btn btn-secondary" id="saveRefBtn" data-i18n="Save as Reference">Save as Reference</button>
+        </div>
+
+        <div class="compare-banner" id="compareBanner">
+          <div class="compare-info" id="compareInfo">
+            <strong data-i18n="Saved!">Saved!</strong><br/>
+            <small id="compareDetails"></small>
+          </div>
+          <button class="compare-btn" id="clearCompareBtn" data-i18n="Clear">Clear</button>
+        </div>
+
+        <div class="p4-grid">
+          <div class="p4-box">
+            <h4 data-i18n="Attention Weights for focus word">Attention Weights for focus word</h4>
+            <div id="p4-weights"></div>
+          </div>
+          <div class="p4-mid">×</div>
+          <div class="p4-box">
+            <h4 data-i18n="Value Vectors (V)">Value Vectors (V)</h4>
+            <div id="p4-values"></div>
+          </div>
+        </div>
+
+<div class="anim-area" id="p4-anim">
+          <div style="color:var(--muted)">Click "Animate Calculation" to see how the output is built step-by-step.</div>
+        </div>
+
+        <div class="head-diff-view" id="diffView4" style="display:none;">
+          <div class="head-diff-title">Head Differences: How attention differs between heads</div>
+          <div class="diff-grid" id="diffGrid4"></div>
+        </div>
+
+        <div class="comparison">
+          <div class="comp-box">
+            <h5>Original Embedding</h5>
+            <div id="p4-orig"></div>
+          </div>
+<div class="comp-box">
+              <h5>Contextualized Output</h5>
+              <div id="p4-out"></div>
+            </div>
+          </div>
+
+        <div class="compare-section" id="compareSection">
+          <div class="compare-section-title">Compare Context: <span id="compareWord"></span></div>
+          <div style="display:flex; justify-content:center; gap:40px; flex-wrap:wrap;">
+            <div class="comp-box">
+              <h5>Current Sentence</h5>
+              <div id="compareCurrent"></div>
+            </div>
+            <div class="comp-box">
+              <h5>Reference Sentence</h5>
+              <div id="compareReference"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <div class="nav-buttons">
+      <button class="btn btn-secondary" id="prevBtn" disabled data-i18n="Back">Back</button>
+      <button class="btn btn-python" id="pythonBtn" data-i18n="Show Python">Show Python</button>
+      <button class="btn btn-primary" id="nextBtn" data-i18n="Next Phase">Next Phase</button>
+    </div>
+  </div>
+
+  <div id="tooltip"></div>
+
+  <div id="pythonModal" class="modal-overlay">
+    <div class="modal-container">
+      <div class="modal-header">
+        <h3 id="modalTitle">Python Code</h3>
+        <span class="modal-close" id="modalClose">&times;</span>
+      </div>
+      <div class="modal-body">
+        <div id="codeTip" class="code-tip"></div>
+        <pre id="modalCode" class="python-code"></pre>
+      </div>
+    </div>
+  </div>
+
+  <div id="tutorialModal" class="modal-overlay">
+    <div class="modal-container">
+      <div class="modal-header">
+        <h3>📚 Self-Attention Tutorial</h3>
+        <span class="modal-close" id="tutorialClose">&times;</span>
+      </div>
+      <div class="modal-body tutorial-content" id="tutorialContent">
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* =========================
+       THEME
+       ========================= */
+    const themeBtn = document.getElementById('themeToggle');
+    function applyTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      themeBtn.textContent = theme === 'dark' ? 'Light Mode' : 'Dark Mode';
+      localStorage.setItem('sa-theme', theme);
+    }
+    const savedTheme = localStorage.getItem('sa-theme');
+    if (savedTheme) applyTheme(savedTheme);
+    themeBtn.addEventListener('click', () => {
+      const current = document.documentElement.getAttribute('data-theme') || 'light';
+      applyTheme(current === 'dark' ? 'light' : 'dark');
+    });
+
+    /* =========================
+       TRANSLATION
+       ========================= */
+    let currentLang = 'pt';
+    const translations = {
+      en: {
+        "Self-Attention Simulator": "Self-Attention Simulator",
+        "An interactive walkthrough of the core idea from Attention Is All You Need.": "An interactive walkthrough of the core idea from Attention Is All You Need.",
+        "Dark Mode": "Dark Mode",
+        "Light Mode": "Light Mode",
+        "Tutorial": "Tutorial",
+        "Attention Formula:": "Attention Formula:",
+        "Setup: Input & Embeddings": "Setup: Input & Embeddings",
+        "Type a short sentence (max 4 words). We'll turn each word into a tiny list of numbers. For this demo, words are simply split by spaces.": "Type a short sentence (max 4 words). We'll turn each word into a tiny list of numbers. For this demo, words are simply split by spaces.",
+        "Enter": "Enter",
+        "Phase 1: Queries, Keys & Values": "Phase 1: Queries, Keys & Values",
+        "The embedding is projected into three different subspaces using learned weight matrices. Click the buttons to simulate different learned weights.": "The embedding is projected into three different subspaces using learned weight matrices. Click the buttons to simulate different learned weights.",
+        "Head 1": "Head 1",
+        "Head 2": "Head 2",
+        "Combined": "Combined",
+        "Phase 2: Dot Product Compatibility": "Phase 2: Dot Product Compatibility",
+        "We compute dot products between every Query and Key pair. This measures 'compatibility' - how much should word i pay attention to word j?": "We compute dot products between every Query and Key pair. This measures 'compatibility' - how much should word i pay attention to word j?",
+        "Phase 3: Scaling & Softmax": "Phase 3: Scaling & Softmax",
+        "Raw dot products are scaled by √d to prevent extreme values. Then softmax converts each row into a probability distribution.": "Raw dot products are scaled by √d to prevent extreme values. Then softmax converts each row into a probability distribution.",
+        "Phase 4: Contextual Output": "Phase 4: Contextual Output",
+        "Each word's output is a weighted sum of all Value vectors. This creates contextualized representations.": "Each word's output is a weighted sum of all Value vectors. This creates contextualized representations.",
+        "Show Python": "Show Python",
+        "Next Phase": "Next Phase",
+        "Back": "Back",
+        "Python Code": "Python Code",
+        "Embeddings": "Embeddings",
+        "Q, K, V Projections": "Q, K, V Projections",
+        "Dot Product": "Dot Product",
+        "Scaling & Softmax": "Scaling & Softmax",
+        "Contextual Output": "Contextual Output",
+        "Embedding Dimension (d)": "Embedding Dimension (d)",
+        "Query vector for": "Query vector for",
+        "Key vector for": "Key vector for",
+        "Value vector for": "Value vector for",
+        "Attention Scores (QK^T)": "Attention Scores (QK^T)",
+        "Scaled by √d": "Scaled by √d",
+        "Softmax (probabilities)": "Softmax (probabilities)",
+        "Attention Weights": "Attention Weights",
+        "Contextualized Output": "Contextualized Output",
+        "Show differences": "Show differences",
+        "Focus word:": "Focus word:",
+        "Save as Reference": "Save as Reference",
+        "Clear Comparison": "Clear Comparison",
+        "Comparison": "Comparison",
+        "Reference": "Reference",
+        "Current": "Current",
+        "Animate": "Animate",
+        "Scale values": "Scale values",
+        "Show softmax": "Show softmax",
+        "Word": "Word",
+        "Query": "Query",
+        "Key": "Key",
+        "Value": "Value",
+        "Score": "Score",
+        "Scaled": "Scaled",
+        "Probability": "Probability",
+        "Output": "Output",
+        "Row": "Row",
+        "Col": "Col",
+        "Click to select focus word": "Click to select focus word",
+        "Deterministic Embeddings": "Deterministic Embeddings",
+        "Same sentence = same results": "Same sentence = same results",
+        "Formula Bar": "Formula Bar",
+        "Shows attention formula at top": "Shows attention formula at top",
+        "Python Code (click Show Python)": "Python Code (click Show Python)",
+        "Sentence Comparison": "Sentence Comparison",
+        "Save reference, compare contexts": "Save reference, compare contexts",
+        "Multiple Heads": "Multiple Heads",
+        "Head 1, Head 2, or Combined": "Head 1, Head 2, or Combined",
+        "Show Differences": "Show Differences",
+        "Compare attention between heads": "Compare attention between heads",
+        "Type a sentence → press Enter": "Type a sentence → press Enter",
+        "Navigate phases with Next/Back buttons": "Navigate phases with Next/Back buttons",
+        "Click Show Python to see implementation code": "Click Show Python to see implementation code",
+        "In Phase 4: Select a word → Save as Reference": "In Phase 4: Select a word → Save as Reference",
+        "Change sentence → See how word gets different context": "Change sentence → See how word gets different context",
+        "Use Head tabs to switch attention heads": "Use Head tabs to switch attention heads",
+        "Toggle Show differences to compare heads": "Toggle Show differences to compare heads",
+        "Hover over any value for detailed explanation": "Hover over any value for detailed explanation",
+        "What is Self-Attention?": "What is Self-Attention?",
+        "Self-Attention is a mechanism that allows each word in a sentence to look at all other words to understand context. It's the core innovation of the Transformer architecture.": "Self-Attention is a mechanism that allows each word in a sentence to look at all other words to understand context. It's the core innovation of the Transformer architecture.",
+        "Formula: Attention(Q,K,V) = softmax(QK^T/√d)V": "Formula: Attention(Q,K,V) = softmax(QK^T/√d)V",
+        "Why Self-Attention?": "Why Self-Attention?",
+        "The RNN Problem: RNNs process words sequentially, passing hidden state from one to the next. This causes information loss over long distances — the first word's context nearly disappears by the end.": "The RNN Problem: RNNs process words sequentially, passing hidden state from one to the next. This causes information loss over long distances — the first word's context nearly disappears by the end.",
+        "O(1) Distance: Self-Attention connects every word to every other word in a single matrix operation. The distance between any two words is always 1, regardless of sentence length. No more vanishing gradients or long-range dependency issues!": "O(1) Distance: Self-Attention connects every word to every other word in a single matrix operation. The distance between any two words is always 1, regardless of sentence length. No more vanishing gradients or long-range dependency issues!",
+        "The 5 Phases": "The 5 Phases",
+        "Setup: Convert words into numerical vectors (embeddings)": "Setup: Convert words into numerical vectors (embeddings)",
+        "Q, K, V: Project embeddings into Query, Key, and Value subspaces": "Q, K, V: Project embeddings into Query, Key, and Value subspaces",
+        "Dot Product: Measure how much each word attends to others": "Dot Product: Measure how much each word attends to others",
+        "Softmax: Convert scores to probabilities (sum to 1)": "Softmax: Convert scores to probabilities (sum to 1)",
+        "Output: Create contextualized word representations": "Output: Create contextualized word representations",
+        "Multi-Head & Position": "Multi-Head & Position",
+        "Multi-Head Attention: Uses 8 parallel attention heads. Each head learns different relationships — one might focus on syntax (subject→verb), another on semantics (bank↔money), another on coreference (ela→Maria).": "Multi-Head Attention: Uses 8 parallel attention heads. Each head learns different relationships — one might focus on syntax (subject→verb), another on semantics (bank↔money), another on coreference (ela→Maria).",
+        "Positional Encoding: Self-attention treats all words as unordered! To add word order, sinusoidal signals are added: PE(pos,2i) = sin(pos/10000^2i/d). Positions close together get similar vectors, letting the model learn relative distances.": "Positional Encoding: Self-attention treats all words as unordered! To add word order, sinusoidal signals are added: PE(pos,2i) = sin(pos/10000^2i/d). Positions close together get similar vectors, letting the model learn relative distances.",
+        "All Features": "All Features",
+        "Quick Guide": "Quick Guide",
+        "📚 Self-Attention Tutorial": "📚 Self-Attention Tutorial",
+        "Step 0: Word Embeddings": "Step 0: Word Embeddings",
+        "Step 1: Q, K, V Projections": "Step 1: Q, K, V Projections",
+        "Step 2: Dot Product Compatibility": "Step 2: Dot Product Compatibility",
+        "Step 3: Scaling & Softmax": "Step 3: Scaling & Softmax",
+        "Step 4: Weighted Sum Output": "Step 4: Weighted Sum Output",
+        "What is happening: Each word is converted into a numerical vector (embedding). In real transformers, this comes from a learned lookup table (Word2Vec, GloVe, etc.). Here we use random values for demonstration.": "What is happening: Each word is converted into a numerical vector (embedding). In real transformers, this comes from a learned lookup table (Word2Vec, GloVe, etc.). Here we use random values for demonstration.",
+        "What is happening: The embedding is projected into three different subspaces using learned weight matrices (Wq, Wk, Wv). These are learned during training and allow the model to ask 'what am I looking for?' (Query), 'what do I contain?' (Key), and 'what info do I pass?' (Value).": "What is happening: The embedding is projected into three different subspaces using learned weight matrices (Wq, Wk, Wv). These are learned during training and allow the model to ask 'what am I looking for?' (Query), 'what do I contain?' (Key), 'what info do I pass?' (Value).",
+        "What is happening: We compute dot products between every Query and Key pair. This measures 'compatibility' - how much should word i pay attention to word j? High positive = strong attention, negative = ignore.": "What is happening: We compute dot products between every Query and Key pair. This measures 'compatibility' - how much should word i pay attention to word j? High positive = strong attention, negative = ignore.",
+        "What is happening: Raw dot products are scaled by √d (d=dimension) to prevent extreme values. Then softmax converts each row into a probability distribution (all values 0-1, row sums to 1). This gives us 'attention weights' that sum to 100%.": "What is happening: Raw dot products are scaled by √d (d=dimension) to prevent extreme values. Then softmax converts each row into a probability distribution (all values 0-1, row sums to 1). This gives us 'attention weights' that sum to 100%.",
+        "What is happening: Each word's output is a weighted sum of all Value vectors, where weights come from the attention distribution. This creates a new 'contextualized' representation - the word now knows about other words in the sentence!": "What is happening: Each word's output is a weighted sum of all Value vectors, where weights come from the attention distribution. This creates a new 'contextualized' representation - the word now knows about other words in the sentence!",
+        "The bank river flows": "The bank river flows",
+        "Saved!": "Saved!",
+        "Clear": "Clear",
+        "Attention Weights for focus word": "Attention Weights for focus word",
+        "Value Vectors (V)": "Value Vectors (V)",
+        "Embedding Dimension (d):": "Embedding Dimension (d):"
+      },
+      pt: {
+        "Self-Attention Simulator": "Simulador de Self-Attention",
+        "An interactive walkthrough of the core idea from Attention Is All You Need.": "Um passo a passo interativo da ideia central de Attention Is All You Need.",
+        "Dark Mode": "Modo Escuro",
+        "Light Mode": "Modo Claro",
+        "Tutorial": "Tutorial",
+        "Attention Formula:": "Fórmula da Atenção:",
+        "Setup: Input & Embeddings": "Configuração: Entrada & Embeddings",
+        "Type a short sentence (max 4 words). We'll turn each word into a tiny list of numbers. For this demo, words are simply split by spaces.": "Digite uma frase curta (máx 4 palavras). Converteremos cada palavra em uma pequena lista de números. Neste demo, as palavras são separadas por espaços.",
+        "Enter": "Enviar",
+        "Phase 1: Queries, Keys & Values": "Fase 1: Queries, Keys & Values",
+        "The embedding is projected into three different subspaces using learned weight matrices. Click the buttons to simulate different learned weights.": "O embedding é projetado em três subespaços diferentes usando matrizes de peso aprendidas. Clique nos botões para simular diferentes pesos.",
+        "Head 1": "Head 1",
+        "Head 2": "Head 2",
+        "Combined": "Combinado",
+        "Phase 2: Dot Product Compatibility": "Fase 2: Compatibilidade do Produto Escalar",
+        "We compute dot products between every Query and Key pair. This measures 'compatibility' - how much should word i pay attention to word j?": "Calculamos o produto escalar entre cada par de Query e Key. Isso mede 'compatibilidade' - o quanto a palavra i deve dar atenção à palavra j?",
+        "Phase 3: Scaling & Softmax": "Fase 3: Escala & Softmax",
+        "Raw dot products are scaled by √d to prevent extreme values. Then softmax converts each row into a probability distribution.": "Os produtos escalares brutos são escalados por √d para evitar valores extremos. Depois o softmax converte cada linha em uma distribuição de probabilidade.",
+        "Phase 4: Contextual Output": "Fase 4: Saída Contextualizada",
+        "Each word's output is a weighted sum of all Value vectors. This creates contextualized representations.": "A saída de cada palavra é uma soma ponderada de todos os vetores Value. Isso cria representações contextualizadas.",
+        "Show Python": "Mostrar Python",
+        "Next Phase": "Próxima Fase",
+        "Back": "Voltar",
+        "Python Code": "Código Python",
+        "Embeddings": "Embeddings",
+        "Q, K, V Projections": "Projeções Q, K, V",
+        "Dot Product": "Produto Escalar",
+        "Scaling & Softmax": "Escala & Softmax",
+        "Contextual Output": "Saída Contextualizada",
+        "Embedding Dimension (d)": "Dimensão do Embedding (d)",
+        "Query vector for": "Vetor Query para",
+        "Key vector for": "Vetor Key para",
+        "Value vector for": "Vetor Value para",
+        "Attention Scores (QK^T)": "Scores de Atenção (QK^T)",
+        "Scaled by √d": "Escalado por √d",
+        "Softmax (probabilities)": "Softmax (probabilidades)",
+        "Attention Weights": "Pesos de Atenção",
+        "Contextualized Output": "Saída Contextualizada",
+        "Show differences": "Mostrar diferenças",
+        "Focus word:": "Palavra foco:",
+        "Save as Reference": "Salvar como Referência",
+        "Clear Comparison": "Limpar Comparação",
+        "Comparison": "Comparação",
+        "Reference": "Referência",
+        "Current": "Atual",
+        "Animate": "Animar",
+        "Scale values": "Escalar valores",
+        "Show softmax": "Mostrar softmax",
+        "Word": "Palavra",
+        "Query": "Query",
+        "Key": "Key",
+        "Value": "Value",
+        "Score": "Score",
+        "Scaled": "Escalado",
+        "Probability": "Probabilidade",
+        "Output": "Saída",
+        "Row": "Linha",
+        "Col": "Col",
+        "Click to select focus word": "Clique para selecionar palavra foco",
+        "Deterministic Embeddings": "Embeddings Determinísticos",
+        "Same sentence = same results": "Mesma frase = mesmos resultados",
+        "Formula Bar": "Barra de Fórmula",
+        "Shows attention formula at top": "Mostra fórmula de atenção no topo",
+        "Python Code (click Show Python)": "Código Python (clique em Mostrar Python)",
+        "Sentence Comparison": "Comparação de Frases",
+        "Save reference, compare contexts": "Salvar referência, comparar contextos",
+        "Multiple Heads": "Múltiplos Heads",
+        "Head 1, Head 2, or Combined": "Head 1, Head 2, ou Combinado",
+        "Show Differences": "Mostrar Diferenças",
+        "Compare attention between heads": "Comparar atenção entre heads",
+        "Type a sentence → press Enter": "Digite uma frase → pressione Enter",
+        "Navigate phases with Next/Back buttons": "Navegue pelas fases com botões Próxima/Anterior",
+        "Click Show Python to see implementation code": "Clique em Mostrar Python para ver código",
+        "In Phase 4: Select a word → Save as Reference": "Na Fase 4: Selecione uma palavra → Salvar como Referência",
+        "Change sentence → See how word gets different context": "Mude a frase → Veja como a palavra muda de contexto",
+        "Use Head tabs to switch attention heads": "Use as abas Head para trocar os heads de atenção",
+        "Toggle Show differences to compare heads": "Alternar Mostrar diferenças para comparar heads",
+        "Hover over any value for detailed explanation": "Passe o mouse sobre qualquer valor para explicação detalhada",
+        "What is Self-Attention?": "O que é Self-Attention?",
+        "Self-Attention is a mechanism that allows each word in a sentence to look at all other words to understand context. It's the core innovation of the Transformer architecture.": "Self-Attention é um mecanismo que permite que cada palavra em uma frase 'olhe' para todas as outras palavras para entender o contexto. É a inovação central da arquitetura Transformer.",
+        "Formula: Attention(Q,K,V) = softmax(QK^T/√d)V": "Fórmula: Attention(Q,K,V) = softmax(QK^T/√d)V",
+        "Why Self-Attention?": "Por que Self-Attention?",
+        "The RNN Problem: RNNs process words sequentially, passing hidden state from one to the next. This causes information loss over long distances — the first word's context nearly disappears by the end.": "O Problema da RNN: RNNs processam palavras sequencialmente, passando o estado oculto de uma para a próxima. Isso causa perda de informação em longas distâncias — o contexto da primeira palavra quase desaparece no final.",
+        "O(1) Distance: Self-Attention connects every word to every other word in a single matrix operation. The distance between any two words is always 1, regardless of sentence length. No more vanishing gradients or long-range dependency issues!": "Distância O(1): Self-Attention conecta cada palavra a todas as outras em uma única operação matricial. A distância entre duas palavras é sempre 1, independentemente do tamanho da frase. Sem mais gradientes desvanecentes!",
+        "The 5 Phases": "As 5 Fases",
+        "Setup: Convert words into numerical vectors (embeddings)": "Configuração: Converter palavras em vetores numéricos (embeddings)",
+        "Q, K, V: Project embeddings into Query, Key, and Value subspaces": "Q, K, V: Projetar embeddings nos subespaços Query, Key e Value",
+        "Dot Product: Measure how much each word attends to others": "Produto Escalar: Medir o quanto cada palavra dá atenção às outras",
+        "Softmax: Convert scores to probabilities (sum to 1)": "Softmax: Converter scores em probabilidades (soma = 1)",
+        "Output: Create contextualized word representations": "Saída: Criar representações contextualizadas das palavras",
+        "Multi-Head & Position": "Multi-Head & Posição",
+        "Multi-Head Attention: Uses 8 parallel attention heads. Each head learns different relationships — one might focus on syntax (subject→verb), another on semantics (bank↔money), another on coreference (ela→Maria).": "Atenção Multi-Head: Usa 8 heads de atenção paralelos. Cada head aprende relações diferentes — um pode focar em sintaxe (sujeito→verbo), outro em semântica (banco↔dinheiro), outro em correferência (ela→Maria).",
+        "Positional Encoding: Self-attention treats all words as unordered! To add word order, sinusoidal signals are added: PE(pos,2i) = sin(pos/10000^2i/d). Positions close together get similar vectors, letting the model learn relative distances.": "Encoding Posicional: Self-attention trata todas as palavras como não ordenadas! Para adicionar ordem, sinais senoidais são adicionados: PE(pos,2i) = sin(pos/10000^2i/d). Posições próximas recebem vetores similares, permitindo que o modelo aprenda distâncias relativas.",
+        "All Features": "Todas as Funcionalidades",
+        "Quick Guide": "Guia Rápido",
+        "📚 Self-Attention Tutorial": "📚 Tutorial de Self-Attention",
+        "Step 0: Word Embeddings": "Passo 0: Embeddings de Palavras",
+        "Step 1: Q, K, V Projections": "Passo 1: Projeções Q, K, V",
+        "Step 2: Dot Product Compatibility": "Passo 2: Compatibilidade do Produto Escalar",
+        "Step 3: Scaling & Softmax": "Passo 3: Escala & Softmax",
+        "Step 4: Weighted Sum Output": "Passo 4: Saída da Soma Ponderada",
+        "What is happening: Each word is converted into a numerical vector (embedding). In real transformers, this comes from a learned lookup table (Word2Vec, GloVe, etc.). Here we use random values for demonstration.": "O que acontece: Cada palavra é convertida em um vetor numérico (embedding). Em transformers reais, isso vem de uma tabela aprendida (Word2Vec, GloVe, etc.). Aqui usamos valores aleatórios para demonstração.",
+        "What is happening: The embedding is projected into three different subspaces using learned weight matrices (Wq, Wk, Wv). These are learned during training and allow the model to ask 'what am I looking for?' (Query), 'what do I contain?' (Key), and 'what info do I pass?' (Value).": "O que acontece: O embedding é projetado em três subespaços diferentes usando matrizes de peso aprendidas (Wq, Wk, Wv). Estas são aprendidas durante o treinamento e permitem que o modelo pergunte 'o que estou procurando?' (Query), 'o que eu contenho?' (Key), e 'qual informação eu transmito?' (Value).",
+        "What is happening: We compute dot products between every Query and Key pair. This measures 'compatibility' - how much should word i pay attention to word j? High positive = strong attention, negative = ignore.": "O que acontece: Calculamos produtos escalares entre cada par de Query e Key. Isso mede 'compatibilidade' - o quanto a palavra i deve dar atenção à j? Alto positivo = forte atenção, negativo = ignorar.",
+        "What is happening: Raw dot products are scaled by √d (d=dimension) to prevent extreme values. Then softmax converts each row into a probability distribution (all values 0-1, row sums to 1). This gives us 'attention weights' that sum to 100%.": "O que acontece: Os produtos escalares brutos são escalados por √d (d=dimensão) para evitar valores extremos. Depois o softmax converte cada linha em uma distribuição de probabilidade (todos valores 0-1, linha soma 1). Isso nos dá 'pesos de atenção' que somam 100%.",
+        "What is happening: Each word's output is a weighted sum of all Value vectors, where weights come from the attention distribution. This creates a new 'contextualized' representation - the word now knows about other words in the sentence!": "O que acontece: A saída de cada palavra é uma soma ponderada de todos os vetores Value, onde os pesos vêm da distribuição de atenção. Isso cria uma nova representação 'contextualizada' - a palavra agora conhece as outras palavras na frase!",
+        "The bank river flows": "O banco rio flui",
+        "Saved!": "Salvo!",
+        "Clear": "Limpar",
+        "Attention Weights for focus word": "Pesos de Atenção para palavra foco",
+        "Value Vectors (V)": "Vetores Value (V)",
+        "Embedding Dimension (d):": "Dimensão do Embedding (d):"
+      }
+    };
+
+    function t(key) {
+      return translations[currentLang][key] || key;
+    }
+
+    function tt(key, params = {}) {
+      const tooltips = {
+        en: {
+          "Input Token": "Input Token",
+          "Input Token desc": "This is the raw word after simple space splitting. In a real transformer, tokenization is more complex (BPE), but the concept is identical.",
+          "Generate weights": "Generate new random weights for both heads. Watch how all vectors change!",
+          "Row Sum = 1.0": "Row Sum = 1.0",
+          "Row Sum = 1.0 desc": "Thanks to softmax, every Query distributes exactly 100% of its attention across all Keys. This is why attention is a weighted average.",
+          "Current sum": "Current sum of this row: {val}. Apply Softmax to force it to 1.0.",
+          "Attention Weight": "Attention Weight ({head})",
+          "Attention Weight desc": '"{from}" → "{to}"<br>Value: <strong>{val}</strong><br><br>This percentage determines how much of "{to}"\'s Value vector is mixed into the final output.',
+          "Value vector": 'Value vector for "{word}". This is the information we will mix.',
+          "Blended": "Blended: {val}<br><br>Original: {orig}<br>Context: {ctx}<br>Blend: {pct}%",
+          "Accumulator": "Accumulator dimension {dim}: {val}",
+          "Query": "Query vector for {word}. This asks: 'what am I looking for?'",
+          "Key": "Key vector for {word}. This announces: 'what do I contain?'",
+          "Value": "Value vector for {word}. This shares: 'what info do I pass?'",
+          "Embedding": "Embedding for {word}. A numerical representation of the word.",
+          "Scaled Score": "Scaled score: {val}. Divided by √d to stabilize variance.",
+          "Softmax Score": "Softmax probability: {val}. All rows sum to 1.0."
+        },
+        pt: {
+          "Input Token": "Token de Entrada",
+          "Input Token desc": "Esta é a palavra bruta após separação simples por espaços. Em um transformer real, a tokenização é mais complexa (BPE), mas o conceito é idêntico.",
+          "Generate weights": "Gerar novos pesos aleatórios para ambos os heads. Observe como todos os vetores mudam!",
+          "Row Sum = 1.0": "Soma da Linha = 1.0",
+          "Row Sum = 1.0 desc": "Graças ao softmax, cada Query distribui exatamente 100% de sua atenção entre todas as Keys. Por isso a atenção é uma média ponderada.",
+          "Current sum": "Soma atual desta linha: {val}. Aplicar Softmax para forçar para 1.0.",
+          "Attention Weight": "Peso de Atenção ({head})",
+          'Attention Weight desc': '"{from}" → "{to}"<br>Valor: <strong>{val}</strong><br><br>Esta porcentagem determina quanto do vetor Value de "{to}" é misturado na saída final.',
+          'Value vector': 'Vetor Value para "{word}". Esta é a informação que será misturada.',
+          "Blended": "Misturado: {val}<br><br>Original: {orig}<br>Contexto: {ctx}<br>Mistura: {pct}%",
+          "Accumulator": "Dimensão do acumulador {dim}: {val}",
+          "Query": "Vetor Query para {word}. Pergunta: 'o que estou procurando?'",
+          "Key": "Vetor Key para {word}. Anuncia: 'o que eu contenho?'",
+          "Value": "Vetor Value para {word}. Compartilha: 'qual informação transmito?'",
+          "Embedding": "Embedding para {word}. Uma representação numérica da palavra.",
+          "Scaled Score": "Score escalado: {val}. Dividido por √d para estabilizar a variância.",
+          "Softmax Score": "Probabilidade softmax: {val}. Todas as linhas somam 1.0."
+        }
+      };
+      let text = tooltips[currentLang][key] || key;
+      Object.keys(params).forEach(k => {
+        text = text.replace(new RegExp(`\\{${k}\\}`, 'g'), params[k]);
+      });
+      return text;
+    }
+
+    function applyTranslations() {
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        const key = el.getAttribute('data-i18n');
+        if (translations[currentLang][key]) {
+          el.textContent = translations[currentLang][key];
+        }
+      });
+      document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+        const key = el.getAttribute('data-i18n-placeholder');
+        if (translations[currentLang][key]) {
+          el.placeholder = translations[currentLang][key];
+        }
+      });
+      document.querySelectorAll('[data-i18n-title]').forEach(el => {
+        const key = el.getAttribute('data-i18n-title');
+        if (translations[currentLang][key]) {
+          el.title = translations[currentLang][key];
+        }
+      });
+    }
+
+    const langBtn = document.getElementById('langToggle');
+    langBtn.textContent = 'EN';
+    langBtn.addEventListener('click', () => {
+      currentLang = currentLang === 'en' ? 'pt' : 'en';
+      langBtn.textContent = currentLang === 'en' ? 'PT' : 'EN';
+      applyTranslations();
+    });
+    applyTranslations();
+
+    /* =========================
+       STATE & MATH
+       ========================= */
+    const DIM = 3;
+    const SQRT_DIM = Math.sqrt(DIM);
+
+    const state = {
+      words: [],
+      embeddings: [],
+      numHeads: 2,
+      currentHead: 0,
+      showDiff: false,
+      sliderPos: 100,
+      Wq: [[], []], Wk: [[], []], Wv: [[], []],
+      Q: [[], []], K: [[], []], V: [[], []],
+      scores: [[], []], scaled: [[], []], weights: [[], []],
+      output: [[], []],
+      phase: 0,
+      scaleOn: false,
+      softmaxOn: false,
+      focusWord: 0,
+      referenceWord: null,
+      referenceSentence: null,
+      referenceOutput: null,
+    };
+
+    function getPythonCodeData() {
+      if (currentLang === 'pt') {
+        return {
+          0: {
+            title: "Passo 0: Embeddings de Palavras",
+            tip: "<strong>O que acontece:</strong> Cada palavra é convertida em um vetor numérico (embedding). Em transformers reais, isso vem de uma tabela aprendida (Word2Vec, GloVe, etc.). Aqui usamos valores aleatórios para demonstração.",
+            code: `<span class="kw">import</span> numpy <span class="kw">as</span> np
+
+<span class="cmt"># Frase de entrada</span>
+sentence = <span class="str">"O banco rio flui"</span>
+words = sentence.split()
+
+<span class="cmt"># Dimensão do embedding (manter pequeno para demo)</span>
+DIM = <span class="num">3</span>
+
+<span class="cmt"># Criar embeddings aleatórios para cada palavra</span>
+<span class="cmt"># Em produção: usar embeddings pré-treinados</span>
+embeddings = {}
+<span class="kw">for</span> word <span class="kw">in</span> words:
+    embeddings[word] = np.random.randn(DIM)
+
+<span class="cmt"># Exemplo de resultado:</span>
+<span class="fn">print</span>(embeddings)`
+          },
+          1: {
+            title: "Passo 1: Projeções Q, K, V",
+            tip: "<strong>O que acontece:</strong> O embedding é projetado em três subespaços diferentes usando matrizes de peso aprendidas (Wq, Wk, Wv). Estas são aprendidas durante o treinamento e permitem que o modelo pergunte 'o que estou procurando?' (Query), 'o que eu contenho?' (Key), e 'qual informação transmito?' (Value).",
+            code: `<span class="kw">import</span> numpy <span class="kw">as</span> np
+
+<span class="cmt"># Matrizes de peso aprendidas (inicializadas aleatoriamente)</span>
+<span class="cmt"># No treinamento: aprendidas via backpropagation</span>
+Wq = np.random.randn(DIM, DIM)  <span class="cmt"># Projeção Query</span>
+Wk = np.random.randn(DIM, DIM)  <span class="cmt"># Projeção Key</span>
+Wv = np.random.randn(DIM, DIM)  <span class="cmt"># Projeção Value</span>
+
+<span class="cmt"># Projetar cada embedding nos espaços Q, K, V</span>
+Q = {}; K = {}; V = {}
+
+<span class="kw">for</span> word, embedding <span class="kw">in</span> embeddings.items():
+    Q[word] = embedding @ Wq   <span class="cmt"># Multiplicação matricial</span>
+    K[word] = embedding @ Wk
+    V[word] = embedding @ Wv
+
+<span class="cmt"># Cada palavra agora tem 3 vetores:</span>
+<span class="cmt"># Q = "o que estou procurando"</span>
+<span class="cmt"># K = "o que eu contenho"</span>
+<span class="cmt"># V = "qual informação compartilho"</span>`
+          },
+          2: {
+            title: "Passo 2: Compatibilidade do Produto Escalar",
+            tip: "<strong>O que acontece:</strong> Calculamos produtos escalares entre cada par de Query e Key. Isso mede 'compatibilidade' - o quanto a palavra i deve dar atenção à j? Alto positivo = forte atenção, negativo = ignorar.",
+            code: `<span class="kw">import</span> numpy <span class="kw">as</span> np
+
+n = <span class="fn">len</span>(words)
+scores = np.zeros((n, n))
+
+<span class="cmt"># Calcular compatibilidade entre cada par Query-Key</span>
+<span class="kw">for</span> i, word_i <span class="kw">in</span> <span class="fn">enumerate</span>(words):
+    <span class="kw">for</span> j, word_j <span class="kw">in</span> <span class="fn">enumerate</span>(words):
+        <span class="cmt"># Produto escalar: quão similar é Qi a Kj?</span>
+        scores[i, j] = np.dot(Q[word_i], K[word_j])
+
+<span class="cmt"># Interpretação da matriz:</span>
+<span class="cmt"># linhas = Query (quem pergunta)</span>
+<span class="cmt"># colunas = Key (quem é perguntado)</span>
+<span class="fn">print</span>(scores)
+<span class="cmt"># Valor maior = word_i deve dar mais atenção a word_j</span>`
+          },
+          3: {
+            title: "Passo 3: Escala & Softmax",
+            tip: "<strong>O que acontece:</strong> Os produtos escalares brutos são escalados por √d (d=dimensão) para evitar valores extremos. Depois o softmax converte cada linha em uma distribuição de probabilidade (todos valores 0-1, linha soma 1). Isso nos dá 'pesos de atenção' que somam 100%.",
+            code: `<span class="kw">import</span> numpy <span class="kw">as</span> np
+
+<span class="cmt"># Passo 1: Escalar por sqrt(dimensão)</span>
+<span class="cmt"># Mantém variância em 1.0, prevenindo valores extremos que desestabilizam o treino</span>
+sqrt_dim = np.sqrt(DIM)
+scaled_scores = scores / sqrt_dim
+
+<span class="cmt"># Passo 2: Softmax para cada linha</span>
+<span class="kw">def</span> <span class="fn">softmax</span>(x):
+    <span class="cmt"># Subtrair max para estabilidade numérica</span>
+    exp_x = np.exp(x - np.<span class="fn">max</span>(x))
+    <span class="kw">return</span> exp_x / exp_x.<span class="fn">sum</span>(axis=<span class="num">0</span>)
+
+<span class="cmt"># Aplicar softmax a cada linha</span>
+attention_weights = np.array([<span class="fn">softmax</span>(row) <span class="kw">for</span> row <span class="kw">in</span> scaled_scores])
+
+<span class="cmt"># Agora cada linha soma 1.0 (100%)</span>
+<span class="fn">print</span>(attention_weights.<span class="fn">sum</span>(axis=<span class="num">1</span>))`
+          },
+          4: {
+            title: "Passo 4: Saída da Soma Ponderada",
+            tip: "<strong>O que acontece:</strong> A saída de cada palavra é uma soma ponderada de todos os vetores Value, onde os pesos vêm da distribuição de atenção. Isso cria uma nova representação 'contextualizada' - a palavra agora conhece as outras palavras na frase!",
+            code: `<span class="kw">import</span> numpy <span class="kw">as</span> np
+
+<span class="cmt"># Calcular saída contextualizada para cada palavra</span>
+output = {}
+
+<span class="kw">for</span> i, word_i <span class="kw">in</span> <span class="fn">enumerate</span>(words):
+    <span class="cmt"># Começar com vetor zero</span>
+    output_vector = np.zeros(DIM)
+    
+    <span class="cmt"># Soma ponderada de todos os vetores Value</span>
+    <span class="kw">for</span> j, word_j <span class="kw">in</span> <span class="fn">enumerate</span>(words):
+        weight = attention_weights[i, j]
+        value_vector = V[word_j]
+        output_vector += weight * value_vector
+    
+    output[word_i] = output_vector
+
+<span class="cmt"># Exemplo: "banco" agora contém contexto de "rio"</span>
+<span class="fn">print</span>(<span class="str">"Embedding original:"</span>, embeddings[<span class="str">"banco"</span>])
+<span class="fn">print</span>(<span class="str">"Contextualizado:"</span>, output[<span class="str">"banco"</span>])
+
+<span class="cmt"># Isso é passado para a próxima camada!</span>`
+          }
+        };
+      } else {
+        return {
+          0: {
+            title: "Step 0: Word Embeddings",
+            tip: "<strong>What is happening:</strong> Each word is converted into a numerical vector (embedding). In real transformers, this comes from a learned lookup table (Word2Vec, GloVe, etc.). Here we use random values for demonstration.",
+            code: `<span class="kw">import</span> numpy <span class="kw">as</span> np
+
+<span class="cmt"># Input sentence</span>
+sentence = <span class="str">"The bank river flows"</span>
+words = sentence.split()
+
+<span class="cmt"># Embedding dimension (keep small for demo)</span>
+DIM = <span class="num">3</span>
+
+<span class="cmt"># Create random embeddings for each word</span>
+<span class="cmt"># In production: use pre-trained embeddings</span>
+embeddings = {}
+<span class="kw">for</span> word <span class="kw">in</span> words:
+    embeddings[word] = np.random.randn(DIM)
+
+<span class="cmt"># Result example:</span>
+<span class="fn">print</span>(embeddings)`
+          },
+          1: {
+            title: "Step 1: Q, K, V Projections",
+            tip: "<strong>What is happening:</strong> The embedding is projected into three different subspaces using learned weight matrices (Wq, Wk, Wv). These are learned during training and allow the model to ask 'what am I looking for?' (Query), 'what do I contain?' (Key), and 'what info do I pass?' (Value).",
+            code: `<span class="kw">import</span> numpy <span class="kw">as</span> np
+
+<span class="cmt"># Learned weight matrices (randomly initialized)</span>
+<span class="cmt"># In training: these are learned via backpropagation</span>
+Wq = np.random.randn(DIM, DIM)  <span class="cmt"># Query projection</span>
+Wk = np.random.randn(DIM, DIM)  <span class="cmt"># Key projection</span>
+Wv = np.random.randn(DIM, DIM)  <span class="cmt"># Value projection</span>
+
+<span class="cmt"># Project each embedding into Q, K, V spaces</span>
+Q = {}; K = {}; V = {}
+
+<span class="kw">for</span> word, embedding <span class="kw">in</span> embeddings.items():
+    Q[word] = embedding @ Wq   <span class="cmt"># Matrix multiplication</span>
+    K[word] = embedding @ Wk
+    V[word] = embedding @ Wv
+
+<span class="cmt"># Each word now has 3 vectors:</span>
+<span class="cmt"># Q = "what I'm looking for"</span>
+<span class="cmt"># K = "what I contain"</span>
+<span class="cmt"># V = "what information I share"</span>`
+          },
+          2: {
+            title: "Step 2: Dot Product Compatibility",
+            tip: "<strong>What is happening:</strong> We compute dot products between every Query and Key pair. This measures 'compatibility' - how much should word i pay attention to word j? High positive = strong attention, negative = ignore.",
+            code: `<span class="kw">import</span> numpy <span class="kw">as</span> np
+
+n = <span class="fn">len</span>(words)
+scores = np.zeros((n, n))
+
+<span class="cmt"># Compute compatibility between each Query-Key pair</span>
+<span class="kw">for</span> i, word_i <span class="kw">in</span> <span class="fn">enumerate</span>(words):
+    <span class="kw">for</span> j, word_j <span class="kw">in</span> <span class="fn">enumerate</span>(words):
+        <span class="cmt"># Dot product: how similar is Qi to Kj?</span>
+        scores[i, j] = np.dot(Q[word_i], K[word_j])
+
+<span class="cmt"># Matrix interpretation (example):</span>
+<span class="cmt"># rows = Query (who is asking)</span>
+<span class="cmt"># cols = Key (who is being asked)</span>
+<span class="fn">print</span>(scores)
+<span class="cmt"># Higher value = word_i should attend more to word_j</span>`
+          },
+          3: {
+            title: "Step 3: Scaling & Softmax",
+            tip: "<strong>What is happening:</strong> Raw dot products are scaled by √d (d=dimension) to prevent extreme values. Then softmax converts each row into a probability distribution (all values 0-1, row sums to 1). This gives us 'attention weights' that sum to 100%.",
+            code: `<span class="kw">import</span> numpy <span class="kw">as</span> np
+
+<span class="cmt"># Step 1: Scale by sqrt(dimension)</span>
+<span class="cmt"># Keeps variance at 1.0, preventing extreme values that destabilize training</span>
+sqrt_dim = np.sqrt(DIM)
+scaled_scores = scores / sqrt_dim
+
+<span class="cmt"># Step 2: Softmax for each row</span>
+<span class="kw">def</span> <span class="fn">softmax</span>(x):
+    <span class="cmt"># Subtract max for numerical stability</span>
+    exp_x = np.exp(x - np.<span class="fn">max</span>(x))
+    <span class="kw">return</span> exp_x / exp_x.<span class="fn">sum</span>(axis=<span class="num">0</span>)
+
+<span class="cmt"># Apply softmax to each row</span>
+attention_weights = np.array([<span class="fn">softmax</span>(row) <span class="kw">for</span> row <span class="kw">in</span> scaled_scores])
+
+<span class="cmt"># Now each row sums to 1.0 (100%)</span>
+<span class="fn">print</span>(attention_weights.<span class="fn">sum</span>(axis=<span class="num">1</span>))`
+          },
+          4: {
+            title: "Step 4: Weighted Sum Output",
+            tip: "<strong>What is happening:</strong> Each word's output is a weighted sum of all Value vectors, where weights come from the attention distribution. This creates a new 'contextualized' representation - the word now knows about other words in the sentence!",
+            code: `<span class="kw">import</span> numpy <span class="kw">as</span> np
+
+<span class="cmt"># Compute contextualized output for each word</span>
+output = {}
+
+<span class="kw">for</span> i, word_i <span class="kw">in</span> <span class="fn">enumerate</span>(words):
+    <span class="cmt"># Start with zero vector</span>
+    output_vector = np.zeros(DIM)
+    
+    <span class="cmt"># Weighted sum of all Value vectors</span>
+    <span class="kw">for</span> j, word_j <span class="kw">in</span> <span class="fn">enumerate</span>(words):
+        weight = attention_weights[i, j]
+        value_vector = V[word_j]
+        output_vector += weight * value_vector
+    
+    output[word_i] = output_vector
+
+<span class="cmt"># Example: "bank" now contains context from "river"</span>
+<span class="fn">print</span>(<span class="str">"Original embedding:"</span>, embeddings[<span class="str">"bank"</span>])
+<span class="fn">print</span>(<span class="str">"Contextualized:"</span>, output[<span class="str">"bank"</span>])
+
+<span class="cmt"># This is what gets passed to the next layer!</span>`
+          }
+        };
+      }
+    }
+
+    let globalSeed = 1;
+    function seededRandom(seed) {
+      const x = Math.sin(seed * 9999) * 10000;
+      return x - Math.floor(x);
+    }
+
+    function getWordEmbedding(word, idx) {
+      const baseSeed = word.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
+      return [
+        seededRandom(baseSeed + idx * 3 + 0) * 2 - 1,
+        seededRandom(baseSeed + idx * 3 + 1) * 2 - 1,
+        seededRandom(baseSeed + idx * 3 + 2) * 2 - 1
+      ];
+    }
+
+    function rand() { return seededRandom(globalSeed++) * 2 - 1; }
+
+    function matVecMul(m, v) {
+      return m.map(row => row.reduce((s, val, i) => s + val * v[i], 0));
+    }
+
+    function dot(a, b) {
+      return a.reduce((s, v, i) => s + v * b[i], 0);
+    }
+
+    function softmax2d(m) {
+      return m.map(row => {
+        const max = Math.max(...row);
+        const exps = row.map(v => Math.exp(v - max));
+        const sum = exps.reduce((a, b) => a + b, 0);
+        return exps.map(e => e / sum);
+      });
+    }
+
+    function computeAll() {
+      for (let h = 0; h < state.numHeads; h++) {
+        state.Q[h] = state.embeddings.map(e => matVecMul(state.Wq[h], e));
+        state.K[h] = state.embeddings.map(e => matVecMul(state.Wk[h], e));
+        state.V[h] = state.embeddings.map(e => matVecMul(state.Wv[h], e));
+
+        const n = state.words.length;
+        state.scores[h] = Array.from({ length: n }, (_, i) =>
+          Array.from({ length: n }, (_, j) => dot(state.Q[h][i], state.K[h][j]))
+        );
+
+        state.scaled[h] = state.scores[h].map(row => row.map(v => v / SQRT_DIM));
+        state.weights[h] = softmax2d(state.scaled[h]);
+
+        state.output[h] = Array.from({ length: n }, (_, i) => {
+          const out = new Array(DIM).fill(0);
+          for (let j = 0; j < n; j++) {
+            for (let d = 0; d < DIM; d++) out[d] += state.weights[h][i][j] * state.V[h][j][d];
+          }
+          return out;
+        });
+      }
+    }
+
+    function randomizeWeights() {
+      const mk = () => Array.from({ length: DIM }, () => Array.from({ length: DIM }, rand));
+      state.Wq = [mk(), mk()];
+      state.Wk = [mk(), mk()];
+      state.Wv = [mk(), mk()];
+      computeAll();
+    }
+
+    function getCurrentScores() {
+      if (!state.scores || !state.scores[0]) return [[]];
+      if (state.currentHead === 2) {
+        if (!state.scores[1]) return state.scores[0] || [[]];
+        return state.scores[0].map((row, i) => row.map((val, j) => (val + (state.scores[1][i]?.[j] || 0)) / 2));
+      }
+      return state.scores[state.currentHead] || [[]];
+    }
+
+    function getCurrentWeights() {
+      if (!state.weights || !state.weights[0]) return [[]];
+      if (state.currentHead === 2) {
+        if (!state.weights[1]) return state.weights[0] || [[]];
+        return state.weights[0].map((row, i) => row.map((val, j) => (val + (state.weights[1][i]?.[j] || 0)) / 2));
+      }
+      return state.weights[state.currentHead] || [[]];
+    }
+
+    function getCurrentOutput() {
+      if (!state.output || !state.output[0]) return [[]];
+      if (state.currentHead === 2) {
+        if (!state.output[1]) return state.output[0] || [[]];
+        return state.output[0].map((vec, i) => vec.map((val, d) => (val + (state.output[1][i]?.[d] || 0)) / 2));
+      }
+      return state.output[state.currentHead] || [[]];
+    }
+
+    function getCurrentV() {
+      if (!state.V || !state.V[0]) return [[]];
+      if (state.currentHead === 2) {
+        if (!state.V[1]) return state.V[0] || [[]];
+        return state.V[0].map((vec, i) => vec.map((val, d) => (val + (state.V[1][i]?.[d] || 0)) / 2));
+      }
+      return state.V[state.currentHead] || [[]];
+    }
+
+    function getCurrentScaled() {
+      if (!state.scaled || !state.scaled[0]) return [[]];
+      if (state.currentHead === 2) {
+        if (!state.scaled[1]) return state.scaled[0] || [[]];
+        return state.scaled[0].map((row, i) => row.map((val, j) => (val + (state.scaled[1][i]?.[j] || 0)) / 2));
+      }
+      return state.scaled[state.currentHead] || [[]];
+    }
+
+    function getCurrentQ() {
+      if (!state.Q || !state.Q[0]) return [[]];
+      if (state.currentHead === 2) {
+        if (!state.Q[1]) return state.Q[0] || [[]];
+        return state.Q[0].map((vec, i) => vec.map((val, d) => (val + (state.Q[1][i]?.[d] || 0)) / 2));
+      }
+      return state.Q[state.currentHead] || [[]];
+    }
+
+    function getCurrentK() {
+      if (!state.K || !state.K[0]) return [[]];
+      if (state.currentHead === 2) {
+        if (!state.K[1]) return state.K[0] || [[]];
+        return state.K[0].map((vec, i) => vec.map((val, d) => (val + (state.K[1][i]?.[d] || 0)) / 2));
+      }
+      return state.K[state.currentHead] || [[]];
+    }
+
+    function processSentence(text) {
+      let w = text.trim().split(/\s+/).filter(x => x.length).slice(0, 4);
+      if (!w.length) w = ["The", "bank", "river", "flows"];
+      state.words = w;
+      globalSeed = w.join('').split('').reduce((a, c) => a + c.charCodeAt(0), 0);
+      state.embeddings = state.words.map((word, idx) => getWordEmbedding(word, idx));
+      randomizeWeights();
+      populateFocusSelect();
+      renderAll();
+    }
+
+    /* =========================
+       TOOLTIPS
+       ========================= */
+    const tooltip = document.getElementById('tooltip');
+    function ttShow(html, elOrEvent) {
+      tooltip.innerHTML = html;
+      tooltip.style.display = 'block';
+      let cx, cy;
+      if (elOrEvent.clientX !== undefined) { cx = elOrEvent.clientX; cy = elOrEvent.clientY; }
+      else {
+        const r = elOrEvent.getBoundingClientRect();
+        cx = r.left + r.width / 2; cy = r.top + r.height / 2;
+      }
+      let left = cx + 14;
+      let top = cy + 14;
+      if (left + 320 > window.innerWidth) left = cx - 330;
+      if (top + 180 > window.innerHeight) top = cy - 180;
+      tooltip.style.left = left + 'px';
+      tooltip.style.top = top + 'px';
+    }
+    function ttHide() { tooltip.style.display = 'none'; }
+    function bindTT(el, html) {
+      el.addEventListener('mouseenter', (e) => ttShow(html, e));
+      el.addEventListener('mouseleave', ttHide);
+      el.addEventListener('mousemove', (e) => ttShow(html, e));
+    }
+
+    /* =========================
+       RENDER HELPERS
+       ========================= */
+    function valToColor(val) {
+      const t = Math.max(-1, Math.min(1, val));
+      if (t < 0) {
+        const i = Math.round(255 * (1 + t));
+        return `rgb(${255 - i}, ${255 - i}, 255)`;
+      } else {
+        const i = Math.round(255 * (1 - t));
+        return `rgb(255, ${i}, ${i})`;
+      }
+    }
+
+    function contrastColor(rgbStr) {
+      const m = rgbStr.match(/\d+/g);
+      if (!m) return '#000000';
+      const [r, g, b] = m.map(Number);
+      const y = (0.299 * r + 0.587 * g + 0.114 * b);
+      return y > 128 ? '#000000' : '#ffffff';
+    }
+
+    function createVector(v, tooltipBuilder) {
+      const d = document.createElement('div');
+      d.className = 'vector';
+      v.forEach((val, idx) => {
+        const c = document.createElement('div');
+        c.className = 'vc';
+        c.style.background = valToColor(val);
+        c.textContent = val.toFixed(2);
+        bindTT(c, tooltipBuilder(idx, val));
+        d.appendChild(c);
+      });
+      return d;
+    }
+
+    function createMatrix(m, tooltipBuilder) {
+      const d = document.createElement('div');
+      d.className = 'matrix';
+      d.style.gridTemplateColumns = `repeat(${m[0].length}, 28px)`;
+      m.forEach((row, r) => row.forEach((val, c) => {
+        const cell = document.createElement('div');
+        cell.className = 'mc';
+        const bg = valToColor(val * 0.6);
+        cell.style.background = bg;
+        cell.style.color = contrastColor(bg);
+        cell.textContent = val.toFixed(2);
+        bindTT(cell, tooltipBuilder(r, c, val));
+        d.appendChild(cell);
+      }));
+      return d;
+    }
+
+    function clear(id) { document.getElementById(id).innerHTML = ''; }
+
+    /* =========================
+       PHASE RENDERERS
+       ========================= */
+    function renderSetup() {
+      const box = document.getElementById('setup-words');
+      box.innerHTML = '';
+      state.words.forEach((w, wi) => {
+        const card = document.createElement('div');
+        card.className = 'word-card';
+        const title = document.createElement('div');
+        title.className = 'word-title';
+        title.textContent = w;
+        bindTT(title, `<div class="tt-title">Input Token</div>This is the raw word after simple space splitting. In a real transformer, tokenization is more complex (BPE), but the concept is identical.`);
+        card.appendChild(title);
+        card.appendChild(createVector(state.embeddings[wi], (di, val) =>
+          `<div class="tt-title">Initial Embedding</div>Word: "${w}"<br>Dimension ${di + 1}: <strong>${val.toFixed(3)}</strong><br><br>Before attention, every word is turned into a vector of numbers. In a real model, these come from a learned lookup table.`
+        ));
+        box.appendChild(card);
+      });
+    }
+
+    function renderPhase1() {
+      clear('p1-embeddings');
+      clear('p1-matrices');
+      clear('p1-lanes');
+
+      // Embeddings
+      state.words.forEach((w, wi) => {
+        const card = document.createElement('div');
+        card.className = 'word-card';
+        const title = document.createElement('div');
+        title.className = 'word-title'; title.textContent = w;
+        card.appendChild(title);
+        card.appendChild(createVector(state.embeddings[wi], (di, val) =>
+          `<div class="tt-title">Embedding</div>Word: "${w}" — Dim ${di + 1}: ${val.toFixed(3)}`
+        ));
+        document.getElementById('p1-embeddings').appendChild(card);
+      });
+
+      // Matrices
+      const headLabel = state.currentHead < 2 ? 'Head ' + (state.currentHead + 1) : 'Combined';
+      const mats = [
+        { name: 'W\u1D4E', m: state.currentHead < 2 ? state.Wq[state.currentHead] : state.Wq[0], color: '#3b82f6', desc: 'Query projection' },
+        { name: 'W\u1D4F', m: state.currentHead < 2 ? state.Wk[state.currentHead] : state.Wk[0], color: '#10b981', desc: 'Key projection' },
+        { name: 'W\u1D5B', m: state.currentHead < 2 ? state.Wv[state.currentHead] : state.Wv[0], color: '#f59e0b', desc: 'Value projection' },
+      ];
+      mats.forEach((obj, idx) => {
+        const box = document.createElement('div');
+        box.className = 'proj-box';
+        const h = document.createElement('h4');
+        h.innerHTML = obj.name + ' <span style="color:' + obj.color + '">' + obj.desc + '</span> <span style="font-size:11px;color:var(--muted)">(' + headLabel + ')</span>';
+        box.appendChild(h);
+        box.appendChild(createMatrix(obj.m, (r, c, v) =>
+          `<div class="tt-title">${obj.desc} Weight (${headLabel})</div>Row ${r + 1}, Col ${c + 1}<br>Value: <strong>${v.toFixed(3)}</strong><br><br>These weights are learned during training. They transform the original embedding into the ${obj.desc.split(' ')[0]} subspace.`
+        ));
+        const btn = document.createElement('button');
+        btn.className = 'btn btn-secondary';
+        btn.style.marginTop = '8px';
+        btn.textContent = 'Randomize all heads';
+        bindTT(btn, 'Generate new random weights for both heads. Watch how all vectors change!');
+        btn.onclick = () => {
+          randomizeWeights();
+          renderAll();
+        };
+        box.appendChild(btn);
+        document.getElementById('p1-matrices').appendChild(box);
+      });
+
+      // Lanes
+      const lanes = [
+        { key: 'Q', data: getCurrentQ(), cls: '', title: 'Queries (Q)', subtitle: 'What am I looking for?', color: '#3b82f6', tip: 'Query' },
+        { key: 'K', data: getCurrentK(), cls: 'k-lane', title: 'Keys (K)', subtitle: 'What do I contain?', color: '#10b981', tip: 'Key' },
+        { key: 'V', data: getCurrentV(), cls: 'v-lane', title: 'Values (V)', subtitle: 'What information do I pass?', color: '#f59e0b', tip: 'Value' },
+      ];
+      lanes.forEach(lane => {
+        const d = document.createElement('div');
+        d.className = 'lane ' + lane.cls;
+        const head = document.createElement('div');
+        head.className = 'lane-header';
+        head.innerHTML = `<span style="color:${lane.color}">${lane.title}</span><span class="lane-badge">${lane.subtitle}</span>`;
+        d.appendChild(head);
+        const row = document.createElement('div');
+        row.className = 'words-row';
+        state.words.forEach((w, wi) => {
+          const card = document.createElement('div');
+          card.className = 'word-card';
+          const title = document.createElement('div');
+          title.className = 'word-title'; title.textContent = w;
+          card.appendChild(title);
+          card.appendChild(createVector(lane.data[wi], (di, val) =>
+            `<div class="tt-title">${lane.tip} Vector</div>Word: "${w}"<br>${lane.tip} dimension ${di + 1}: <strong>${val.toFixed(3)}</strong><br><br>Created by multiplying the embedding by the projection matrix ${lane.key === 'Q' ? 'W<sup>Q</sup>' : lane.key === 'K' ? 'W<sup>K</sup>' : 'W<sup>V</sup>'}.`
+          ));
+          row.appendChild(card);
+        });
+        d.appendChild(row);
+        document.getElementById('p1-lanes').appendChild(d);
+      });
+    }
+
+    function renderPhase2() {
+      const container = document.getElementById('p2-heatmap');
+      container.innerHTML = '';
+      const n = state.words.length;
+      container.style.gridTemplateColumns = `auto repeat(${n}, 64px)`;
+
+      const currentScores = getCurrentScores();
+      const currentQ = getCurrentQ();
+      const currentK = getCurrentK();
+      const headLabel = state.currentHead < 2 ? 'Head ' + (state.currentHead + 1) : 'Combined';
+
+      // Header row
+      container.appendChild(document.createElement('div')); // corner
+      state.words.forEach(w => {
+        const hd = document.createElement('div');
+        hd.className = 'hlabel';
+        hd.innerHTML = 'Key:<br/>' + w;
+        container.appendChild(hd);
+      });
+
+      currentScores.forEach((row, i) => {
+        const lbl = document.createElement('div');
+        lbl.className = 'hlabel';
+        lbl.innerHTML = 'Query:<br/>' + state.words[i];
+        container.appendChild(lbl);
+        row.forEach((score, j) => {
+          const cell = document.createElement('div');
+          cell.className = 'hcell';
+          const bg = valToColor(score * 0.15);
+          cell.style.background = bg;
+          cell.style.color = contrastColor(bg);
+          cell.textContent = score.toFixed(1);
+
+          const qv = currentQ[i].map(v => v.toFixed(2));
+          const kv = currentK[j].map(v => v.toFixed(2));
+          const terms = currentQ[i].map((v, idx) => `(${v.toFixed(2)} × ${currentK[j][idx].toFixed(2)})`).join(' + ');
+          bindTT(cell,
+            `<div class="tt-title">Raw Compatibility Score (${headLabel})</div>` +
+            `Query word: "${state.words[i]}"<br>Key word: "${state.words[j]}"<br><br>` +
+            `Math: Q · K<sup>T</sup><br>` +
+            `<div class="tt-math">[${qv.join(', ')}] · [${kv.join(', ')}]<br>= ${terms}<br>= <strong>${score.toFixed(3)}</strong></div>` +
+            `A high positive score means "${state.words[i]}" should pay strong attention to "${state.words[j]}".`
+          );
+          container.appendChild(cell);
+        });
+      });
+
+      if (state.showDiff && state.currentHead < 2) {
+        const diffView2 = document.getElementById('diffView2');
+        const diffGrid = document.getElementById('diffGrid2');
+        if (diffView2 && diffGrid) {
+          diffView2.style.display = 'block';
+          diffGrid.innerHTML = '';
+          const w1 = state.scores[0];
+          const w2 = state.scores[1];
+          state.words.forEach((word, i) => {
+            state.words.forEach((target, j) => {
+              const diff = Math.abs(w1[i][j] - w2[i][j]);
+              const maxDiff = Math.max(Math.abs(w1[i][j]), Math.abs(w2[i][j]), 0.01);
+              const pct = (diff / maxDiff) * 100;
+              const box = document.createElement('div');
+              box.className = 'diff-box';
+              box.innerHTML = `<h5>${word} → ${target}</h5><div class="diff-val">H1: ${w1[i][j].toFixed(2)} | H2: ${w2[i][j].toFixed(2)}</div><div class="diff-bar"><div class="diff-bar-fill" style="width:${pct}%; background:${pct > 30 ? '#f59e0b' : '#10b981'}"></div></div>`;
+              diffGrid.appendChild(box);
+            });
+          });
+        }
+      } else {
+        const diffView2 = document.getElementById('diffView2');
+        if (diffView2) diffView2.style.display = 'none';
+      }
+    }
+
+    function renderPhase3() {
+      const container = document.getElementById('p3-heatmap');
+      container.innerHTML = '';
+      const n = state.words.length;
+      container.style.gridTemplateColumns = `auto repeat(${n}, 64px) auto`;
+
+      const currentScores = getCurrentScores();
+      const currentScaled = getCurrentScaled();
+      const currentWeights = getCurrentWeights();
+      const headLabel = state.currentHead < 2 ? 'Head ' + (state.currentHead + 1) : 'Combined';
+
+      let display = currentScores;
+      let label = 'Raw Score (' + headLabel + ')';
+      if (state.scaleOn && !state.softmaxOn) { display = currentScaled; label = 'Scaled Score (' + headLabel + ')'; }
+      if (state.softmaxOn) { display = currentWeights; label = 'Attention Weight (' + headLabel + ')'; }
+
+      // Header
+      container.appendChild(document.createElement('div'));
+      state.words.forEach(w => {
+        const hd = document.createElement('div'); hd.className = 'hlabel'; hd.innerHTML = 'Key:<br/>' + w; container.appendChild(hd);
+      });
+      const sumHd = document.createElement('div'); sumHd.className = 'hlabel'; sumHd.innerHTML = 'Row<br>Sum'; container.appendChild(sumHd);
+
+      display.forEach((row, i) => {
+        const lbl = document.createElement('div');
+        lbl.className = 'hlabel';
+        lbl.innerHTML = 'Query:<br/>' + state.words[i];
+        container.appendChild(lbl);
+
+        let rsum = 0;
+        row.forEach((val, j) => {
+          rsum += val;
+          const cell = document.createElement('div');
+          cell.className = 'hcell';
+          if (state.softmaxOn) {
+            cell.style.background = `rgba(96, 165, 250, ${Math.max(0.25, val)})`;
+            cell.style.color = val > 0.5 ? '#ffffff' : '#000000';
+            cell.textContent = val.toFixed(2);
+          } else {
+            const bg = valToColor(val * 0.25);
+            cell.style.background = bg;
+            cell.style.color = contrastColor(bg);
+            cell.textContent = val.toFixed(1);
+          }
+
+          let html = `<div class="tt-title">${label}</div>`;
+          html += `Query: "${state.words[i]}" → Key: "${state.words[j]}"<br>`;
+          if (!state.scaleOn && !state.softmaxOn) {
+            html += `This is the raw dot product. Toggle the switches above to transform it.`;
+          } else if (state.scaleOn && !state.softmaxOn) {
+            html += `Scaled = ${currentScores[i][j].toFixed(2)} / √${DIM} (${SQRT_DIM.toFixed(2)})<br>= <strong>${val.toFixed(3)}</strong><br><br>Scaling prevents the numbers from growing too large, which keeps gradients stable.`;
+          } else {
+            html += `After softmax, this is a probability.<br><strong>${(val * 100).toFixed(1)}%</strong> of "${state.words[i]}"'s attention is allocated to "${state.words[j]}".`;
+          }
+          bindTT(cell, html);
+          container.appendChild(cell);
+        });
+
+        const sumCell = document.createElement('div');
+        sumCell.className = 'row-sum';
+        sumCell.textContent = rsum.toFixed(2);
+        if (state.softmaxOn) {
+          sumCell.classList.add('ok');
+          sumCell.classList.add('pulse');
+          bindTT(sumCell, `<div class="tt-title">Row Sum = 1.0</div>Thanks to softmax, every Query distributes <strong>exactly 100%</strong> of its attention across all Keys. This is why attention is a weighted average.`);
+          setTimeout(() => sumCell.classList.remove('pulse'), 700);
+        } else {
+          sumCell.classList.remove('ok');
+          bindTT(sumCell, `Current sum of this row: ${rsum.toFixed(2)}. Apply Softmax to force it to 1.0.`);
+        }
+        container.appendChild(sumCell);
+      });
+
+      if (state.showDiff && state.currentHead < 2) {
+        document.getElementById('diffView3').style.display = 'block';
+        const diffGrid = document.getElementById('diffGrid3');
+        diffGrid.innerHTML = '';
+        const w1 = state.weights[0];
+        const w2 = state.weights[1];
+        state.words.forEach((word, i) => {
+          state.words.forEach((target, j) => {
+            const diff = Math.abs(w1[i][j] - w2[i][j]);
+            const maxDiff = Math.max(w1[i][j], w2[i][j], 0.01);
+            const pct = (diff / maxDiff) * 100;
+            const box = document.createElement('div');
+            box.className = 'diff-box';
+            box.innerHTML = `<h5>${word} → ${target}</h5><div class="diff-val">H1: ${w1[i][j].toFixed(2)} | H2: ${w2[i][j].toFixed(2)}</div><div class="diff-bar"><div class="diff-bar-fill" style="width:${pct}%; background:${pct > 30 ? '#f59e0b' : '#10b981'}"></div></div>`;
+            diffGrid.appendChild(box);
+          });
+        });
+      } else {
+        document.getElementById('diffView3').style.display = 'none';
+      }
+    }
+
+    function renderPhase4() {
+      const i = state.focusWord;
+      const currentWeights = getCurrentWeights();
+      const currentV = getCurrentV();
+      const currentOutput = getCurrentOutput();
+      const headLabel = state.currentHead < 2 ? 'Head ' + (state.currentHead + 1) : 'Combined';
+
+      // Weights for focus word
+      const wBox = document.getElementById('p4-weights');
+      wBox.innerHTML = '';
+      state.words.forEach((w, wi) => {
+        const row = document.createElement('div');
+        row.style.display = 'flex'; row.style.alignItems = 'center'; row.style.gap = '8px'; row.style.marginBottom = '6px';
+        const lbl = document.createElement('div');
+        lbl.style.width = '60px'; lbl.style.fontSize = '12px'; lbl.style.fontWeight = '700'; lbl.style.textAlign = 'right';
+        lbl.textContent = w;
+        const barWrap = document.createElement('div');
+        barWrap.style.flex = '1'; barWrap.style.height = '22px'; barWrap.style.background = 'var(--badge-bg)'; barWrap.style.borderRadius = '4px'; barWrap.style.overflow = 'hidden';
+        const bar = document.createElement('div');
+        bar.style.width = (currentWeights[i][wi] * 100).toFixed(1) + '%';
+        bar.style.height = '100%';
+        bar.style.background = 'var(--primary)';
+        bar.style.transition = 'width .4s ease';
+        barWrap.appendChild(bar);
+        const pct = document.createElement('div');
+        pct.style.fontSize = '12px'; pct.style.fontWeight = '700'; pct.style.width = '44px';
+        pct.textContent = (currentWeights[i][wi] * 100).toFixed(0) + '%';
+        row.appendChild(lbl); row.appendChild(barWrap); row.appendChild(pct);
+        bindTT(row, `<div class="tt-title">Attention Weight (${headLabel})</div>"${state.words[i]}" → "${w}"<br>Value: <strong>${currentWeights[i][wi].toFixed(3)}</strong><br><br>This percentage determines how much of "${w}"'s Value vector is mixed into the final output.`);
+        wBox.appendChild(row);
+      });
+
+      // Values
+      const vBox = document.getElementById('p4-values');
+      vBox.innerHTML = '';
+      state.words.forEach((w, wi) => {
+        const wrap = document.createElement('div');
+        wrap.style.marginBottom = '8px';
+        const mw = document.createElement('div'); mw.className = 'mini-word'; mw.textContent = w;
+        wrap.appendChild(mw);
+        wrap.appendChild(createVector(currentV[wi], (di, val) =>
+          `<div class="tt-title">Value Vector (${headLabel})</div>Word: "${w}"<br>Dimension ${di + 1}: <strong>${val.toFixed(3)}</strong><br><br>The Value vector carries the actual information that will be forwarded to the next layer. It is weighted by the attention percentage.`
+        ));
+        bindTT(wrap, `Value vector for "${w}". This is the information we will mix.`);
+        vBox.appendChild(wrap);
+      });
+
+      // Comparison
+      const origBox = document.getElementById('p4-orig');
+      origBox.innerHTML = '';
+      origBox.appendChild(createVector(state.embeddings[i], (di, val) =>
+        `<div class="tt-title">Original Embedding</div>Word: "${state.words[i]}"<br>Dim ${di + 1}: ${val.toFixed(3)}<br><br>This was the starting point before any context was considered.`
+      ));
+
+      const outBox = document.getElementById('p4-out');
+      outBox.innerHTML = '';
+      outBox.appendChild(createVector(currentOutput[i], (di, val) =>
+        `<div class="tt-title">Contextualized Output (${headLabel})</div>Word: "${state.words[i]}"<br>Dim ${di + 1}: <strong>${val.toFixed(3)}</strong><br><br>This new value is a weighted blend of all Value vectors. The word now contains context from the entire sentence!`
+      ));
+
+      // Slider blend visualization (Feature 6 - removed)
+      const blendBox = document.getElementById('blendVector');
+      if (blendBox) {
+        blendBox.innerHTML = '';
+        const orig = state.embeddings[i];
+        const ctx = currentOutput[i];
+        const t = state.sliderPos / 100;
+        const blended = orig.map((val, d) => val + t * (ctx[d] - val));
+        blended.forEach((val, di) => {
+          const c = document.createElement('div');
+          c.className = 'vc';
+          c.style.background = valToColor(val);
+          c.textContent = val.toFixed(2);
+          bindTT(c, `Blended: ${val.toFixed(3)}<br><br>Original: ${orig[di].toFixed(3)}<br>Context: ${ctx[di].toFixed(3)}<br>Blend: ${t.toFixed(0)}%`);
+          blendBox.appendChild(c);
+        });
+      }
+
+      // Show differences
+      if (state.showDiff && state.currentHead < 2) {
+        document.getElementById('diffView4').style.display = 'block';
+        const diffGrid = document.getElementById('diffGrid4');
+        diffGrid.innerHTML = '';
+        const w1 = state.weights[0];
+        const w2 = state.weights[1];
+        state.words.forEach((word, ri) => {
+          state.words.forEach((target, cj) => {
+            const diff = Math.abs(w1[ri][cj] - w2[ri][cj]);
+            const maxDiff = Math.max(w1[ri][cj], w2[ri][cj], 0.01);
+            const pct = (diff / maxDiff) * 100;
+            const box = document.createElement('div');
+            box.className = 'diff-box';
+            box.innerHTML = `<h5>${word} → ${target}</h5><div class="diff-val">H1: ${w1[ri][cj].toFixed(2)} | H2: ${w2[ri][cj].toFixed(2)}</div><div class="diff-bar"><div class="diff-bar-fill" style="width:${pct}%; background:${pct > 30 ? '#f59e0b' : '#10b981'}"></div></div>`;
+            diffGrid.appendChild(box);
+          });
+        });
+      } else {
+        document.getElementById('diffView4').style.display = 'none';
+      }
+    }
+
+    function populateFocusSelect() {
+      const sel = document.getElementById('focusWordSelect');
+      if (!sel) return;
+      sel.innerHTML = '';
+      state.words.forEach((w, i) => {
+        const o = document.createElement('option');
+        o.value = i; o.textContent = w;
+        sel.appendChild(o);
+      });
+      state.focusWord = 0;
+    }
+
+    function saveAsReference() {
+      const wordIdx = state.focusWord;
+      const word = state.words[wordIdx];
+      state.referenceWord = word;
+      state.referenceSentence = document.getElementById('sentenceInput').value;
+      state.referenceOutput = [...getCurrentOutput()[wordIdx]];
+      updateCompareBanner();
+      renderCompareSection();
+    }
+
+    function updateCompareBanner() {
+      const banner = document.getElementById('compareBanner');
+      const info = document.getElementById('compareInfo');
+      const details = document.getElementById('compareDetails');
+      const btn = document.getElementById('clearCompareBtn');
+      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+
+      if (state.referenceWord) {
+        banner.classList.add('active');
+        banner.classList.toggle('dark', isDark);
+        info.classList.toggle('dark', isDark);
+        details.textContent = 'From: "' + state.referenceSentence + '"';
+        btn.textContent = 'Clear';
+      } else {
+        banner.classList.remove('active');
+      }
+    }
+
+    function clearReference() {
+      state.referenceWord = null;
+      state.referenceSentence = null;
+      state.referenceOutput = null;
+      updateCompareBanner();
+      document.getElementById('compareSection').classList.remove('active');
+    }
+
+    function renderCompareSection() {
+      const section = document.getElementById('compareSection');
+      if (!state.referenceWord || state.words.indexOf(state.referenceWord) === -1) {
+        section.classList.remove('active');
+        return;
+      }
+
+      const currentIdx = state.words.indexOf(state.referenceWord);
+      const currentVec = getCurrentOutput()[currentIdx];
+      const refVec = state.referenceOutput;
+
+      document.getElementById('compareWord').textContent = state.referenceWord;
+
+      const currentBox = document.getElementById('compareCurrent');
+      currentBox.innerHTML = '';
+      currentBox.appendChild(createVector(currentVec, (di, val) =>
+        'Current: ' + val.toFixed(3)
+      ));
+
+      const refBox = document.getElementById('compareReference');
+      refBox.innerHTML = '';
+      refBox.appendChild(createVector(refVec, (di, val) =>
+        'Reference: ' + val.toFixed(3)
+      ));
+
+      section.classList.add('active');
+    }
+
+    function renderAll() {
+      updateAllHeadSelectors();
+      renderSetup();
+      renderPhase1();
+      renderPhase2();
+      renderPhase3();
+      renderPhase4();
+    }
+
+    /* =========================
+       ANIMATION
+       ========================= */
+    let animating = false;
+    async function animatePhase4() {
+      if (animating) return;
+      animating = true;
+      const btn = document.getElementById('animateBtn');
+      btn.disabled = true;
+      const area = document.getElementById('p4-anim');
+      area.innerHTML = '';
+      const i = state.focusWord;
+      const n = state.words.length;
+
+      const title = document.createElement('div');
+      title.className = 'anim-step';
+      title.textContent = `Building the output for "${state.words[i]}"`;
+      area.appendChild(title);
+
+      const acc = new Array(DIM).fill(0);
+      const accWrap = document.createElement('div');
+      accWrap.style.display = 'flex'; accWrap.style.alignItems = 'center'; accWrap.style.gap = '10px';
+      const accLabel = document.createElement('div'); accLabel.textContent = 'Accumulator:'; accLabel.style.fontSize = '12px'; accLabel.style.color = 'var(--muted)';
+      const accVec = document.createElement('div'); accVec.className = 'acc-vector';
+      accWrap.appendChild(accLabel); accWrap.appendChild(accVec);
+      area.appendChild(accWrap);
+
+      function renderAcc() {
+        accVec.innerHTML = '';
+        acc.forEach((v, di) => {
+          const c = document.createElement('div');
+          c.className = 'vc';
+          c.style.background = valToColor(v);
+          c.textContent = v.toFixed(2);
+          bindTT(c, `Accumulator dimension ${di + 1}: ${v.toFixed(3)}`);
+          accVec.appendChild(c);
+        });
+      }
+      renderAcc();
+
+      for (let j = 0; j < n; j++) {
+        const w = getCurrentWeights()[i][j];
+        const step = document.createElement('div');
+        step.style.fontSize = '13px';
+        step.innerHTML = `Step ${j + 1}: Add <strong>${(w * 100).toFixed(0)}%</strong> of the Value vector for "${state.words[j]}"`;
+        area.appendChild(step);
+
+        const currentV = getCurrentV();
+        for (let d = 0; d < DIM; d++) acc[d] += w * currentV[j][d];
+        renderAcc();
+        await new Promise(r => setTimeout(r, 900));
+      }
+
+      const final = document.createElement('div');
+      final.className = 'anim-step';
+      final.textContent = 'Done! This is the new contextualized vector.';
+      area.appendChild(final);
+
+      btn.disabled = false;
+      animating = false;
+    }
+
+    /* =========================
+       NAVIGATION
+       ========================= */
+    function setPhase(p) {
+      state.phase = Math.max(0, Math.min(4, p));
+      document.querySelectorAll('.phase').forEach(el => el.classList.remove('active'));
+      document.getElementById('phase-' + state.phase).classList.add('active');
+      document.querySelectorAll('.step').forEach((el, idx) => el.classList.toggle('active', idx === state.phase));
+      document.getElementById('prevBtn').disabled = state.phase === 0;
+      document.getElementById('nextBtn').disabled = state.phase === 4;
+      // Re-render current to ensure freshness
+      if (state.phase === 3) renderPhase3();
+      if (state.phase === 4) renderPhase4();
+    }
+
+    /* =========================
+       INIT
+       ========================= */
+    const setSentenceBtn = document.getElementById('setSentenceBtn');
+    if (setSentenceBtn) {
+      setSentenceBtn.onclick = () => {
+        processSentence(document.getElementById('sentenceInput').value);
+      };
+    }
+    const nextBtn = document.getElementById('nextBtn');
+    if (nextBtn) nextBtn.onclick = () => setPhase(state.phase + 1);
+    const prevBtn = document.getElementById('prevBtn');
+    if (prevBtn) prevBtn.onclick = () => setPhase(state.phase - 1);
+    const scaleToggle = document.getElementById('scaleToggle');
+    if (scaleToggle) scaleToggle.onchange = (e) => { state.scaleOn = e.target.checked; renderPhase3(); };
+    const softmaxToggle = document.getElementById('softmaxToggle');
+    if (softmaxToggle) softmaxToggle.onchange = (e) => { state.softmaxOn = e.target.checked; renderPhase3(); };
+    const focusWordSelect = document.getElementById('focusWordSelect');
+    if (focusWordSelect) focusWordSelect.onchange = (e) => { state.focusWord = parseInt(e.target.value); renderPhase4(); };
+    const animateBtn = document.getElementById('animateBtn');
+    if (animateBtn) animateBtn.onclick = animatePhase4;
+    const saveRefBtn = document.getElementById('saveRefBtn');
+    if (saveRefBtn) saveRefBtn.addEventListener('click', saveAsReference);
+    const clearCompareBtn = document.getElementById('clearCompareBtn');
+    if (clearCompareBtn) clearCompareBtn.addEventListener('click', clearReference);
+
+    function updateAllHeadSelectors() {
+      ['headSelector1', 'headSelector2', 'headSelector3', 'headSelector4'].forEach(id => {
+        const container = document.getElementById(id);
+        if (!container) return;
+        container.querySelectorAll('.head-tab').forEach(tab => {
+          const tabHead = parseInt(tab.dataset.head);
+          tab.classList.toggle('active', tabHead === state.currentHead);
+        });
+      });
+    }
+
+    function setupHeadSelector(id, phaseNum) {
+      const container = document.getElementById(id);
+      if (!container) return;
+      container.querySelectorAll('.head-tab').forEach(tab => {
+        tab.addEventListener('click', (e) => {
+          state.currentHead = parseInt(e.target.dataset.head);
+          updateAllHeadSelectors();
+          if (phaseNum === 1) renderPhase1();
+          else if (phaseNum === 2) renderPhase2();
+          else if (phaseNum === 3) renderPhase3();
+          else if (phaseNum === 4) renderPhase4();
+        });
+      });
+    }
+    setupHeadSelector('headSelector1', 1);
+    setupHeadSelector('headSelector2', 2);
+    setupHeadSelector('headSelector3', 3);
+    setupHeadSelector('headSelector4', 4);
+
+    document.getElementById('diffToggle2').addEventListener('change', (e) => { state.showDiff = e.target.checked; renderPhase2(); });
+    document.getElementById('diffToggle3').addEventListener('change', (e) => { state.showDiff = e.target.checked; renderPhase3(); });
+    document.getElementById('diffToggle4').addEventListener('change', (e) => { state.showDiff = e.target.checked; renderPhase4(); });
+
+    const modal = document.getElementById('pythonModal');
+    const modalTitle = document.getElementById('modalTitle');
+    const modalCode = document.getElementById('modalCode');
+    const codeTip = document.getElementById('codeTip');
+
+    document.getElementById('pythonBtn').addEventListener('click', () => {
+      const phase = state.phase;
+      const data = getPythonCodeData()[phase];
+      modalTitle.textContent = data.title;
+      codeTip.innerHTML = data.tip;
+      modalCode.innerHTML = data.code;
+      modal.classList.add('active');
+      document.body.style.overflow = 'hidden';
+    });
+
+    function closePythonModal() {
+      modal.classList.remove('active');
+      document.body.style.overflow = '';
+    }
+
+    document.getElementById('modalClose').addEventListener('click', closePythonModal);
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) closePythonModal();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closePythonModal();
+    });
+
+    const tutorialModal = document.getElementById('tutorialModal');
+    const tutorialContentEl = document.getElementById('tutorialContent');
+
+    function getTutorialContent() {
+      if (currentLang === 'pt') {
+        return `
+          <div class="tutorial-section">
+            <h3>🎯 O que é Self-Attention?</h3>
+            <p>Self-Attention é um mecanismo que permite que cada palavra em uma frase "olhe" para todas as outras palavras para entender o contexto. É a inovação central da arquitetura Transformer.</p>
+            <p>Fórmula: <strong>Attention(Q,K,V) = softmax(QK<sup>T</sup>/√d)V</strong></p>
+          </div>
+
+          <div class="tutorial-section">
+            <h3>💡 Por que Self-Attention?</h3>
+            <p><strong>O Problema da RNN:</strong> RNNs processam palavras sequencialmente, passando o estado oculto de uma para a próxima. Isso causa perda de informação em longas distâncias — o contexto da primeira palavra quase desaparece no final.</p>
+            <p><strong>Distância O(1):</strong> Self-Attention conecta cada palavra a todas as outras em uma única operação matricial. A distância entre duas palavras é sempre 1, independentemente do tamanho da frase. Sem mais gradientes desvanecentes!</p>
+          </div>
+
+          <div class="tutorial-section">
+            <h3>📝 As 5 Fases</h3>
+            <ul>
+              <li><strong>Configuração:</strong> Converter palavras em vetores numéricos (embeddings)</li>
+              <li><strong>Q, K, V:</strong> Projetar embeddings nos subespaços Query, Key e Value</li>
+              <li><strong>Produto Escalar:</strong> Medir o quanto cada palavra dá atenção às outras</li>
+              <li><strong>Softmax:</strong> Converter scores em probabilidades (soma = 1)</li>
+              <li><strong>Saída:</strong> Criar representações contextualizadas das palavras</li>
+            </ul>
+          </div>
+
+          <div class="tutorial-section">
+            <h3>🧠 Multi-Head & Posição</h3>
+            <p><strong>Atenção Multi-Head:</strong> Usa 8 heads de atenção paralelos. Cada head aprende relações diferentes — um pode focar em sintaxe (sujeito→verbo), outro em semântica (banco↔dinheiro), outro em correferência (ela→Maria).</p>
+            <p><strong>Encoding Posicional:</strong> Self-attention trata todas as palavras como não ordenadas! Para adicionar ordem, sinais senoidais são adicionados: PE(pos,2i) = sin(pos/10000<sup>2i/d</sup>). Posições próximas recebem vetores similares, permitindo que o modelo aprenda distâncias relativas.</p>
+          </div>
+
+          <div class="tutorial-section">
+            <h3>⚡ Todas as Funcionalidades</h3>
+            <div class="tutorial-features">
+              <div class="tutorial-feature-item"><strong>🔢 Embeddings Determinísticos</strong><br>Mesma frase = mesmos resultados</div>
+              <div class="tutorial-feature-item"><strong>📐 Barra de Fórmula</strong><br>Mostra fórmula de atenção no topo</div>
+              <div class="tutorial-feature-item"><strong>🐍 Código Python</strong><br>Clique em "Mostrar Python"</div>
+              <div class="tutorial-feature-item"><strong>📊 Comparação de Frases</strong><br>Salvar referência, comparar contextos</div>
+              <div class="tutorial-feature-item"><strong>🔀 Múltiplos Heads</strong><br>Head 1, Head 2, ou Combinado</div>
+              <div class="tutorial-feature-item"><strong>📈 Mostrar Diferenças</strong><br>Comparar atenção entre heads</div>
+            </div>
+          </div>
+
+          <div class="tutorial-section">
+            <h3>🎮 Guia Rápido</h3>
+            <ul>
+              <li>Digite uma frase → pressione <strong>Enter</strong></li>
+              <li>Navegue pelas fases com botões <strong>Próxima/Anterior</strong></li>
+              <li>Clique em <strong>Mostrar Python</strong> para ver código</li>
+              <li>Na Fase 4: Selecione uma palavra → <strong>Salvar como Referência</strong></li>
+              <li>Mude a frase → Veja como a palavra muda de contexto</li>
+              <li>Use as abas <strong>Head</strong> para trocar os heads de atenção</li>
+              <li>Alternar <strong>Mostrar diferenças</strong> para comparar heads</li>
+              <li>Passe o mouse sobre qualquer valor para explicação detalhada</li>
+            </ul>
+          </div>
+        `;
+      } else {
+        return `
+          <div class="tutorial-section">
+            <h3>🎯 What is Self-Attention?</h3>
+            <p>Self-Attention is a mechanism that allows each word in a sentence to "look at" all other words to understand context. It's the core innovation of the Transformer architecture.</p>
+            <p>Formula: <strong>Attention(Q,K,V) = softmax(QK<sup>T</sup>/√d)V</strong></p>
+          </div>
+
+          <div class="tutorial-section">
+            <h3>💡 Why Self-Attention?</h3>
+            <p><strong>The RNN Problem:</strong> RNNs process words sequentially, passing hidden state from one to the next. This causes information loss over long distances — the first word's context nearly disappears by the end.</p>
+            <p><strong>O(1) Distance:</strong> Self-Attention connects every word to every other word in a single matrix operation. The distance between any two words is always 1, regardless of sentence length. No more vanishing gradients or long-range dependency issues!</p>
+          </div>
+
+          <div class="tutorial-section">
+            <h3>📝 The 5 Phases</h3>
+            <ul>
+              <li><strong>Setup:</strong> Convert words into numerical vectors (embeddings)</li>
+              <li><strong>Q, K, V:</strong> Project embeddings into Query, Key, and Value subspaces</li>
+              <li><strong>Dot Product:</strong> Measure how much each word attends to others</li>
+              <li><strong>Softmax:</strong> Convert scores to probabilities (sum to 1)</li>
+              <li><strong>Output:</strong> Create contextualized word representations</li>
+            </ul>
+          </div>
+
+          <div class="tutorial-section">
+            <h3>🧠 Multi-Head & Position</h3>
+            <p><strong>Multi-Head Attention:</strong> Uses 8 parallel attention heads. Each head learns different relationships — one might focus on syntax (subject→verb), another on semantics (bank↔money), another on coreference (ela→Maria).</p>
+            <p><strong>Positional Encoding:</strong> Self-attention treats all words as unordered! To add word order, sinusoidal signals are added: PE(pos,2i) = sin(pos/10000<sup>2i/d</sup>). Positions close together get similar vectors, letting the model learn relative distances.</p>
+          </div>
+
+          <div class="tutorial-section">
+            <h3>⚡ All Features</h3>
+            <div class="tutorial-features">
+              <div class="tutorial-feature-item"><strong>🔢 Deterministic Embeddings</strong><br>Same sentence = same results</div>
+              <div class="tutorial-feature-item"><strong>📐 Formula Bar</strong><br>Shows attention formula at top</div>
+              <div class="tutorial-feature-item"><strong>🐍 Python Code</strong><br>Click "Show Python" for code</div>
+              <div class="tutorial-feature-item"><strong>📊 Sentence Comparison</strong><br>Save reference, compare contexts</div>
+              <div class="tutorial-feature-item"><strong>🔀 Multiple Heads</strong><br>Head 1, Head 2, or Combined</div>
+              <div class="tutorial-feature-item"><strong>📈 Show Differences</strong><br>Compare attention between heads</div>
+            </div>
+          </div>
+
+          <div class="tutorial-section">
+            <h3>🎮 Quick Guide</h3>
+            <ul>
+              <li>Type a sentence → press <strong>Enter</strong></li>
+              <li>Navigate phases with <strong>Next/Back</strong> buttons</li>
+              <li>Click <strong>Show Python</strong> to see implementation code</li>
+              <li>In Phase 4: Select a word → <strong>Save as Reference</strong></li>
+              <li>Change sentence → See how word gets different context</li>
+              <li>Use <strong>Head tabs</strong> to switch attention heads</li>
+              <li>Toggle <strong>Show differences</strong> to compare heads</li>
+              <li>Hover over any value for detailed explanation</li>
+            </ul>
+          </div>
+        `;
+      }
+    }
+
+document.getElementById('tutorialBtn').onclick = function() {
+      tutorialContentEl.innerHTML = getTutorialContent();
+      tutorialModal.classList.add('active');
+      document.body.style.overflow = 'hidden';
+    };
+
+    function closeTutorialModal() {
+      tutorialModal.classList.remove('active');
+      document.body.style.overflow = '';
+    }
+
+    document.getElementById('tutorialClose').addEventListener('click', closeTutorialModal);
+    tutorialModal.addEventListener('click', (e) => {
+      if (e.target === tutorialModal) closeTutorialModal();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { closePythonModal(); closeTutorialModal(); }
+    });
+
+    window.onload = function() {
+      try {
+        processSentence(document.getElementById('sentenceInput').value);
+        setPhase(0);
+        console.log('Window loaded');
+      } catch(e) {
+        console.error('Init error:', e);
+        alert('Error: ' + e.message);
+      }
+    };
+  </script>
+</body>
+</html>
