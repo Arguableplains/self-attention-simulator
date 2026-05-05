@@ -765,10 +765,6 @@
             <button class="head-tab" data-head="1" data-i18n="Head 2">Head 2</button>
             <button class="head-tab" data-head="2" data-i18n="Combined">Combined</button>
           </div>
-          <label class="diff-toggle">
-            <input type="checkbox" id="diffToggle2" />
-            <span>Show differences</span>
-          </label>
         </div>
         <div class="heatmap-wrap">
           <div id="p2-heatmap" class="heatmap"></div>
@@ -2325,7 +2321,6 @@ output = {}
     setupHeadSelector('headSelector3', 3);
     setupHeadSelector('headSelector4', 4);
 
-    document.getElementById('diffToggle2').addEventListener('change', (e) => { state.showDiff = e.target.checked; renderPhase2(); });
     document.getElementById('diffToggle3').addEventListener('change', (e) => { state.showDiff = e.target.checked; renderPhase3(); });
     document.getElementById('diffToggle4').addEventListener('change', (e) => { state.showDiff = e.target.checked; renderPhase4(); });
 
